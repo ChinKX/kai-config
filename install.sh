@@ -139,6 +139,14 @@ else
   echo "skip     reflect (opt-in) — enable with: REFLECT_INSTALL=1 bash claude/reflect/install.sh"
 fi
 
+# 6) Non-fatal checklist for the externally-installed pieces this config expects
+#    (see README "External tools"). Informational only — never fails the install.
+echo ""
+echo "External tools (installed separately; ignore any you don't use):"
+if command -v rtk >/dev/null; then echo "  ok     rtk CLI"; else echo "  todo   rtk CLI — install RTK, then add its hook to ~/.claude/settings.json (README: Machine-local config)"; fi
+if [ -f "$HOME/.claude/hooks/rtk-rewrite.sh" ]; then echo "  ok     RTK PreToolUse hook"; else echo "  todo   ~/.claude/hooks/rtk-rewrite.sh — laid down by RTK's own setup"; fi
+if [ -f "$HOME/.claude/rules/argent.md" ]; then echo "  ok     Argent rule"; else echo "  todo   ~/.claude/rules/argent.md — run: npx @swmansion/argent init"; fi
+
 echo ""
 echo "Done. Restart Claude Code to load CLAUDE.md, then run: source ~/.zshrc"
 echo "Per-machine / internal settings go directly in ~/.claude/settings.json (a local copy, never tracked)."
