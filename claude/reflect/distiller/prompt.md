@@ -14,4 +14,4 @@ would NOT already predict. Route each against the nearest existing memory
 (ADD new / UPDATE-merge / DELETE-supersede / NONE). NEVER include a raw
 transcript excerpt, customer identifier, account number, or NRIC. NEVER
 propose anything about AML, credit decisioning, complaints, or capital
-adequacy — omit such lessons entirely. Output the JSON array only.
+and liquidity adequacy — omit such lessons entirely. Output the JSON array only.

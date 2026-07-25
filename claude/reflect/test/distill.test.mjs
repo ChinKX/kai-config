@@ -23,3 +23,25 @@ test('drops excluded-topic proposals, scrubs PII, strips raw excerpts', () => {
   assert.ok(!/900101011234/.test(JSON.stringify(q[0].proposal)));  // scrubbed everywhere
   assert.equal(q[0].proposal.evidence.excerpt, undefined);          // raw excerpt stripped
 });
+
+test('allowlist: scrubs PII in target, drops unknown top-level + non-allowlisted evidence keys', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  const raw = [{ verdict: 'ADD', sessionId: 's', kind: 'project', target: 'file_900101011234.md',
+    proposed: 'uses pnpm', rawDump: '900101011234', evidence: { quote: 'RAW 900101011234', pointer: 'transcript:L1' } }];
+  const r = processProposals(raw, { memoryDir: md, cfg });
+  assert.equal(r.written, 1);
+  const q = readQueue(md);
+  const s = JSON.stringify(q[0].proposal);
+  assert.ok(!/900101011234/.test(s));                 // no raw PII anywhere in the queued object
+  assert.equal(q[0].proposal.rawDump, undefined);     // unknown top-level field dropped
+  assert.equal(q[0].proposal.evidence.quote, undefined); // non-allowlisted evidence key dropped
+});
+
+test('drops a proposal whose excluded topic hides in the paraphrase', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  const raw = [{ verdict: 'ADD', sessionId: 's', proposed: 'refactor button',
+    evidence: { paraphrase: 'this is about the credit decision cutoff' } }];
+  const r = processProposals(raw, { memoryDir: md, cfg });
+  assert.equal(r.dropped, 1);
+  assert.equal(r.written, 0);
+});
