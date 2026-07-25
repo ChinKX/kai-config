@@ -1,5 +1,5 @@
-import { mkdirSync, copyFileSync, writeFileSync, renameSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, copyFileSync, writeFileSync, renameSync, existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { join, basename } from 'node:path';
 
 function backupIndex(memoryDir) {
   const idx = join(memoryDir, 'MEMORY.md');
@@ -19,6 +19,9 @@ function atomicWrite(path, content) {
 
 export function applyProposal(memoryDir, p) {
   if (p.kind === 'rule') throw new Error('rule-kind changes are staged as a diff only; not auto-written');
+  if (typeof p.target !== 'string' || p.target === '' || p.target.includes('..') || basename(p.target) !== p.target) {
+    throw new Error(`invalid target: must be a bare filename within the memory dir (got ${JSON.stringify(p.target)})`);
+  }
   const backup = backupIndex(memoryDir);
   const target = join(memoryDir, p.target);
   if (p.verdict === 'DELETE') {
@@ -26,6 +29,7 @@ export function applyProposal(memoryDir, p) {
     mkdirSync(arch, { recursive: true });
     const body = existsSync(target) ? readFileSync(target, 'utf8') : '';
     atomicWrite(join(arch, p.target), `<!-- expired: ${new Date().toISOString?.() ?? 'n/a'} -->\n${body}`);
+    if (existsSync(target)) unlinkSync(target);
   } else {
     atomicWrite(target, `---\nname: ${p.target.replace(/\.md$/, '')}\ntype: ${p.kind}\n---\n\n${p.proposed}\n`);
   }

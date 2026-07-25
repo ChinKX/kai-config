@@ -16,3 +16,16 @@ test('rule-kind refuses to auto-write (staged-diff only)', () => {
   const md = mkdtempSync(join(tmpdir(), 'refl-'));
   assert.throws(() => applyProposal(md, { verdict: 'ADD', kind: 'rule', target: 'CLAUDE.md', proposed: 'x' }), /staged/i);
 });
+
+test('rejects path-traversal target (cannot escape the memory dir)', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  assert.throws(() => applyProposal(md, { verdict: 'UPDATE', kind: 'project', target: '../CLAUDE.md', proposed: 'x' }), /invalid target/i);
+});
+
+test('DELETE archives the file AND removes the original', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  writeFileSync(join(md, 'project_old.md'), 'stale note');
+  applyProposal(md, { verdict: 'DELETE', kind: 'project', target: 'project_old.md' });
+  assert.ok(existsSync(join(md, 'archive', 'project_old.md')));  // archived
+  assert.ok(!existsSync(join(md, 'project_old.md')));            // original removed
+});
