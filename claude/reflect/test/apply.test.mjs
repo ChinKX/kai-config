@@ -29,3 +29,22 @@ test('DELETE archives the file AND removes the original', () => {
   assert.ok(existsSync(join(md, 'archive', 'project_old.md')));  // archived
   assert.ok(!existsSync(join(md, 'project_old.md')));            // original removed
 });
+
+// --- I1: MEMORY.md index maintenance -----------------------------------------
+
+test('ADD indexes the target filename in MEMORY.md', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  writeFileSync(join(md, 'MEMORY.md'), '## Index\n');
+  applyProposal(md, { verdict: 'ADD', kind: 'project', target: 'project_build.md', proposed: 'uses pnpm' });
+  const idx = readFileSync(join(md, 'MEMORY.md'), 'utf8');
+  assert.match(idx, /project_build\.md/);
+});
+
+test('DELETE of an indexed file removes it from MEMORY.md', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  writeFileSync(join(md, 'project_old.md'), 'stale note');
+  writeFileSync(join(md, 'MEMORY.md'), '## Index\n- project_old.md\n');
+  applyProposal(md, { verdict: 'DELETE', kind: 'project', target: 'project_old.md' });
+  const idx = readFileSync(join(md, 'MEMORY.md'), 'utf8');
+  assert.doesNotMatch(idx, /project_old\.md/);
+});

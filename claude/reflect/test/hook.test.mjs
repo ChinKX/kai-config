@@ -127,3 +127,67 @@ test('dispatcher (CLAUDE_REFLECT=1): recursive distiller-owned invocation is ski
   const gateLine = readGateLine(tempMemDir);
   assert.equal(gateLine.run, false);
 });
+
+// --- C1: per-repo kill switch, fail-closed -----------------------------------
+
+function readLogLines(memoryDir) {
+  let log;
+  try { log = readFileSync(join(memoryDir, '.reflect', 'reflect.log'), 'utf8'); } catch { return []; }
+  return log.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+function makeTempGitRepo() {
+  const dir = mkdtempSync(join(tmpdir(), 'reflect-killrepo-'));
+  execFileSync('git', ['init'], { cwd: dir });
+  // macOS may resolve /private symlinks differently between mkdtemp and
+  // git's own toplevel resolution — always use git's own answer as the
+  // canonical root so it matches what run.mjs itself will compute.
+  const gitRoot = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+  return { dir, gitRoot };
+}
+
+function runHook({ cwd, memoryDir, configDir, transcript }) {
+  const env = {
+    ...process.env,
+    REFLECT_DRY_RUN: '1',
+    REFLECT_MEMORY_DIR: memoryDir,
+    REFLECT_CONFIG_DIR: configDir,
+    CLAUDE_REFLECT: '',
+  };
+  delete env.CLAUDE_REFLECT;
+  execFileSync(
+    'node',
+    ['claude/reflect/hook/run.mjs', '--cwd', cwd, '--transcript', transcript, '--reason', 'logout'],
+    { env, cwd: WORKTREE_ROOT },
+  );
+}
+
+test('kill switch: repo on the killlist is skipped before the gate/distiller run', () => {
+  const { dir: tempRepo, gitRoot } = makeTempGitRepo();
+  const fixturePath = writeFixtureTranscript();
+  const tempMem = mkdtempSync(join(tmpdir(), 'reflect-memdir-'));
+  const tempConfig = mkdtempSync(join(tmpdir(), 'reflect-config-'));
+  writeFileSync(join(tempConfig, 'repo-killlist.json'), JSON.stringify([gitRoot]));
+
+  runHook({ cwd: tempRepo, memoryDir: tempMem, configDir: tempConfig, transcript: fixturePath });
+
+  const lines = readLogLines(tempMem);
+  const skipLine = lines.find((l) => l.event === 'skip');
+  assert.ok(skipLine, 'expected a skip log line');
+  assert.equal(skipLine.reason, 'repo-killed');
+  assert.ok(!lines.some((l) => l.event === 'gate' && l.run === true), 'no gate:run=true line should appear');
+});
+
+test('kill switch: repo NOT on the killlist reaches the gate => run:true', () => {
+  const { dir: tempRepo, gitRoot } = makeTempGitRepo();
+  void gitRoot; // unused — killlist is empty regardless of this repo's root
+  const fixturePath = writeFixtureTranscript();
+  const tempMem = mkdtempSync(join(tmpdir(), 'reflect-memdir-'));
+  const tempConfig = mkdtempSync(join(tmpdir(), 'reflect-config-'));
+  writeFileSync(join(tempConfig, 'repo-killlist.json'), JSON.stringify([]));
+
+  runHook({ cwd: tempRepo, memoryDir: tempMem, configDir: tempConfig, transcript: fixturePath });
+
+  const gateLine = readGateLine(tempMem);
+  assert.equal(gateLine.run, true);
+});

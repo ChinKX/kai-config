@@ -7,17 +7,18 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 import { parseTranscript } from '../lib/transcript.mjs';
 import { decide } from './gate-cli.mjs';
-import { memoryDirFor } from '../lib/paths.mjs';
+import { slugify } from '../lib/paths.mjs';
 import { loadConfig } from '../lib/filter.mjs';
 import { processProposals } from '../distiller/distill.mjs';
 import { appendLedger, logLine } from '../lib/queue.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DISTILLER_TIMEOUT_MS = 120_000;
+const CONFIG_DIR = process.env.REFLECT_CONFIG_DIR || join(homedir(), '.claude', 'reflect', 'config');
 
 // --- pure helpers (unit-tested) ---------------------------------------------
 
@@ -86,6 +87,34 @@ function parseArgs(argv) {
   return out;
 }
 
+function gitRootOf(cwd) {
+  return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).trim();
+}
+
+/**
+ * Fail-closed per-repo kill switch (spec §C1). Reads the seeded killlist
+ * from CONFIG_DIR. Any failure to read/parse it — missing file, bad JSON,
+ * not an array — is treated as "killed" so a broken config can never
+ * silently let a sensitive repo through.
+ */
+function isRepoKilled(gitRoot) {
+  let raw;
+  try {
+    raw = readFileSync(join(CONFIG_DIR, 'repo-killlist.json'), 'utf8');
+  } catch {
+    return { killed: true, reason: 'killlist-unreadable' };
+  }
+  let list;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return { killed: true, reason: 'killlist-unreadable' };
+  }
+  if (!Array.isArray(list)) return { killed: true, reason: 'killlist-unreadable' };
+  if (list.includes(gitRoot)) return { killed: true, reason: 'repo-killed' };
+  return { killed: false };
+}
+
 function listTopicFiles(memoryDir) {
   try {
     return readdirSync(memoryDir, { withFileTypes: true })
@@ -110,9 +139,11 @@ function runDistiller({ promptText, topicText, transcriptText }) {
   return new Promise((resolve) => {
     let child;
     try {
+      // verify in smoke test: a distiller tool-write is denied
       child = spawn('claude', [
         '-p', '--model', process.env.REFLECT_MODEL || 'sonnet',
         '--effort', process.env.REFLECT_EFFORT || 'high',
+        '--disallowedTools', 'Write,Edit,MultiEdit,NotebookEdit,Bash',
       ], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_REFLECT: '1' } });
     } catch (err) {
       resolve({ ok: false, status: 'error', error: String(err) });
@@ -149,11 +180,27 @@ function runDistiller({ promptText, topicText, transcriptText }) {
 async function main() {
   const { cwd, transcript, reason } = parseArgs(process.argv.slice(2));
 
-  const gitMemoryDir = () => {
-    try { return memoryDirFor(cwd); } catch { return null; }
-  };
-  const memoryDir = process.env.REFLECT_MEMORY_DIR || gitMemoryDir();
+  // Resolve the real git root once. When it can't be resolved (cwd isn't a
+  // git repo) and no explicit memory dir override is given, there is no git
+  // repo to associate work with — bail silently, as before this change.
+  let gitRoot = null;
+  try { gitRoot = gitRootOf(cwd); } catch { gitRoot = null; }
+
+  const memoryDir = process.env.REFLECT_MEMORY_DIR
+    || (gitRoot ? join(homedir(), '.claude', 'projects', slugify(gitRoot), 'memory') : null);
   if (!memoryDir) return; // not a git repo — nowhere to log, nothing to do
+
+  // C1: per-repo kill switch, fail-closed. Checked BEFORE the transcript is
+  // read or the gate/distiller runs any cost, so a killed repo never pays
+  // for either. Only checked when the git root could actually be resolved
+  // (test harnesses may override memoryDir against a non-repo cwd).
+  if (gitRoot) {
+    const kill = isRepoKilled(gitRoot);
+    if (kill.killed) {
+      logLine(memoryDir, { event: 'skip', reason: kill.reason });
+      return;
+    }
+  }
 
   let rawTranscript = '';
   try { rawTranscript = readFileSync(transcript, 'utf8'); } catch { rawTranscript = ''; }
@@ -172,7 +219,11 @@ async function main() {
 
   const promptText = readFileSync(join(__dirname, '..', 'distiller', 'prompt.md'), 'utf8');
   const topicText = readTopicText(memoryDir);
-  const transcriptText = capTranscript(rawTranscript);
+  // I2: feed the distiller the filtered, already-parsed conversation rather
+  // than the raw transcript JSONL, so sidechain records, non-message
+  // records, and base64/tool-payload noise never reach the model (spec §9).
+  const convo = parsed.messages.map((m) => `${m.role}: ${m.text}`).join('\n\n');
+  const transcriptText = capTranscript(convo);
 
   const result = await runDistiller({ promptText, topicText, transcriptText });
   if (!result.ok) {
@@ -189,7 +240,7 @@ async function main() {
   // Fail closed: never process proposals without a loaded PII/topic filter.
   let cfg;
   try {
-    cfg = loadConfig(join(homedir(), '.claude', 'reflect', 'config'));
+    cfg = loadConfig(CONFIG_DIR);
   } catch {
     logLine(memoryDir, { event: 'distiller', status: 'no-config' });
     return;
