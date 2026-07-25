@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { processProposals } from '../distiller/distill.mjs';
 import { readQueue } from '../lib/queue.mjs';
 
-const cfg = { pii: [/\b\d{12}\b/g], topics: [/credit\s+decision/i] };
+const cfg = { pii: [/(?<![0-9])\d{12}(?![0-9])/g], topics: [/credit\s+decision/i] };
 
 test('drops excluded-topic proposals, scrubs PII, strips raw excerpts', () => {
   const md = mkdtempSync(join(tmpdir(), 'refl-'));
@@ -44,4 +44,13 @@ test('drops a proposal whose excluded topic hides in the paraphrase', () => {
   const r = processProposals(raw, { memoryDir: md, cfg });
   assert.equal(r.dropped, 1);
   assert.equal(r.written, 0);
+});
+
+test('scrubs PII in a non-array supersedes string', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  const raw = [{ verdict: 'ADD', sessionId: 's', proposed: 'uses pnpm',
+    supersedes: 'raw note acct 900101011234 inline', evidence: {} }];
+  const r = processProposals(raw, { memoryDir: md, cfg });
+  assert.equal(r.written, 1);
+  assert.ok(!/900101011234/.test(JSON.stringify(readQueue(md)[0].proposal)));
 });
