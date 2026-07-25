@@ -157,7 +157,7 @@ export function gather(memoryDir, { transcriptDirs = [], now = Date.now() } = {}
 
   const memories = topicFiles.map(f => {
     const st = statSync(join(memoryDir, f));
-    const ageDays = Math.floor((now - st.mtimeMs) / DAY_MS);
+    const ageDays = Math.floor(Math.max(0, now - st.mtimeMs) / DAY_MS);
     const distinctiveTerms = distinctiveMap.get(f) ?? [];
     const recall = recallCount(distinctiveTerms, transcriptIndex);
     return { file: f, bytes: st.size, ageDays, recall, distinctiveTerms };

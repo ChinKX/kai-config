@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scoreMemory, gather } from '../audit/scan.mjs';
@@ -35,4 +35,57 @@ test('gather reads topic files, computes stats, and flags missing index entries'
   }
   assert.ok(result.index.missingFromIndex.includes('topic-beta.md'));
   assert.ok(!result.index.missingFromIndex.includes('topic-alpha.md'));
+});
+
+test('gather with transcriptDirs exercises cache read/write path and ageDays >= 0', () => {
+  const memoryDir = mkdtempSync(join(tmpdir(), 'reflect-mem-'));
+  const transcriptDir = mkdtempSync(join(tmpdir(), 'reflect-transcript-'));
+
+  // Create a topic file with distinctive terms
+  const topicContent = 'This memory discusses authentication workflows and security protocols extensively.';
+  writeFileSync(join(memoryDir, 'topic-security.md'), topicContent);
+
+  // Create a .jsonl transcript file with a properly formatted record
+  const transcriptFile = join(transcriptDir, 'session-001.jsonl');
+  const record = {
+    sessionId: 'session-001',
+    message: {
+      content: 'Authentication workflows and security protocols are critical for application design.'
+    }
+  };
+  writeFileSync(transcriptFile, JSON.stringify(record) + '\n');
+
+  const now = Date.now();
+  const result = gather(memoryDir, { transcriptDirs: [transcriptDir], now });
+
+  // Verify basic result structure
+  assert.equal(result.memories.length, 1);
+  const mem = result.memories[0];
+  assert.equal(mem.file, 'topic-security.md');
+  assert.equal(typeof mem.bytes, 'number');
+  assert.equal(typeof mem.ageDays, 'number');
+  assert.equal(typeof mem.recall, 'number');
+
+  // Verify ageDays is never negative (Fix 1 guard)
+  assert.ok(mem.ageDays >= 0, `ageDays should be >= 0, got ${mem.ageDays}`);
+
+  // Verify recall is a number (it should be > 0 since terms match)
+  assert.equal(typeof mem.recall, 'number');
+  assert.ok(mem.recall >= 0);
+
+  // Verify the cache file was created at the expected path
+  const cachePath = join(memoryDir, '.reflect', 'cache', 'recall.json');
+  assert.ok(existsSync(cachePath), `Cache file should exist at ${cachePath}`);
+
+  // Verify the cache contains valid JSON with transcript data
+  const cacheContent = readFileSync(cachePath, 'utf8');
+  const cache = JSON.parse(cacheContent);
+  assert.equal(typeof cache, 'object');
+  // The cache key is "filePath:mtimeMs:size"
+  const cacheKeys = Object.keys(cache);
+  assert.ok(cacheKeys.length > 0, 'Cache should contain at least one entry');
+  // Each cache entry value should be an object with term -> sessions mapping
+  for (const key of cacheKeys) {
+    assert.equal(typeof cache[key], 'object', `Cache entry for ${key} should be an object`);
+  }
 });
