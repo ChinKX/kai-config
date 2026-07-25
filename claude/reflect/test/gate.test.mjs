@@ -20,3 +20,9 @@ test('6+ turns, no edit, but a correction passes', () => {
 test('clear/resume reason never passes', () => {
   assert.equal(shouldReflect({ parsed: mk(9, 3), reason: 'clear' }).pass, false);
 });
+test('6+ turns, valid reason, but no edit and no correction does NOT pass', () => {
+  assert.equal(shouldReflect({ parsed: mk(8, 0), reason: 'logout' }).pass, false);
+});
+test('resume reason never passes', () => {
+  assert.equal(shouldReflect({ parsed: mk(9, 3), reason: 'resume' }).pass, false);
+});
