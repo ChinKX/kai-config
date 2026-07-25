@@ -113,7 +113,7 @@ function runDistiller({ promptText, topicText, transcriptText }) {
       child = spawn('claude', [
         '-p', '--model', process.env.REFLECT_MODEL || 'sonnet',
         '--effort', process.env.REFLECT_EFFORT || 'high',
-      ], { stdio: ['pipe', 'pipe', 'pipe'] });
+      ], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_REFLECT: '1' } });
     } catch (err) {
       resolve({ ok: false, status: 'error', error: String(err) });
       return;
@@ -149,12 +149,11 @@ function runDistiller({ promptText, topicText, transcriptText }) {
 async function main() {
   const { cwd, transcript, reason } = parseArgs(process.argv.slice(2));
 
-  let memoryDir;
-  try {
-    memoryDir = memoryDirFor(cwd);
-  } catch {
-    return; // not a git repo — nowhere to log, nothing to do
-  }
+  const gitMemoryDir = () => {
+    try { return memoryDirFor(cwd); } catch { return null; }
+  };
+  const memoryDir = process.env.REFLECT_MEMORY_DIR || gitMemoryDir();
+  if (!memoryDir) return; // not a git repo — nowhere to log, nothing to do
 
   let rawTranscript = '';
   try { rawTranscript = readFileSync(transcript, 'utf8'); } catch { rawTranscript = ''; }
@@ -166,6 +165,8 @@ async function main() {
     event: 'session-end', reason, turnCount: parsed.turnCount, editCount: parsed.editCount,
   });
   logLine(memoryDir, { event: 'gate', run: gateResult.run, why: gateResult.why });
+
+  if (process.env.REFLECT_DRY_RUN) return;
 
   if (!gateResult.run) return;
 
