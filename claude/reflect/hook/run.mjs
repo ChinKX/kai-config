@@ -180,26 +180,27 @@ function runDistiller({ promptText, topicText, transcriptText }) {
 async function main() {
   const { cwd, transcript, reason } = parseArgs(process.argv.slice(2));
 
-  // Resolve the real git root once. When it can't be resolved (cwd isn't a
-  // git repo) and no explicit memory dir override is given, there is no git
-  // repo to associate work with — bail silently, as before this change.
-  let gitRoot = null;
-  try { gitRoot = gitRootOf(cwd); } catch { gitRoot = null; }
+  // Resolve the real git root. If cwd isn't a git repo, there is no repo to
+  // associate work with — bail silently, before any reflection happens.
+  let gitRoot;
+  try {
+    gitRoot = gitRootOf(cwd);
+  } catch {
+    return;
+  }
 
+  // REFLECT_MEMORY_DIR may only redirect WHERE state is written, never
+  // whether the kill check below runs.
   const memoryDir = process.env.REFLECT_MEMORY_DIR
-    || (gitRoot ? join(homedir(), '.claude', 'projects', slugify(gitRoot), 'memory') : null);
-  if (!memoryDir) return; // not a git repo — nowhere to log, nothing to do
+    || join(homedir(), '.claude', 'projects', slugify(gitRoot), 'memory');
 
-  // C1: per-repo kill switch, fail-closed. Checked BEFORE the transcript is
-  // read or the gate/distiller runs any cost, so a killed repo never pays
-  // for either. Only checked when the git root could actually be resolved
-  // (test harnesses may override memoryDir against a non-repo cwd).
-  if (gitRoot) {
-    const kill = isRepoKilled(gitRoot);
-    if (kill.killed) {
-      logLine(memoryDir, { event: 'skip', reason: kill.reason });
-      return;
-    }
+  // C1: per-repo kill switch, fail-closed and unconditional. Checked BEFORE
+  // the transcript is read or the gate/distiller runs any cost, so a killed
+  // repo never pays for either.
+  const kill = isRepoKilled(gitRoot);
+  if (kill.killed) {
+    logLine(memoryDir, { event: 'skip', reason: kill.reason });
+    return;
   }
 
   let rawTranscript = '';

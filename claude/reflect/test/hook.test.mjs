@@ -93,14 +93,23 @@ function readGateLine(memoryDir) {
 }
 
 test('dispatcher (no CLAUDE_REFLECT): real session-end reaches the gate => run:true', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'reflect-dispatch-repo-'));
+  execFileSync('git', ['init'], { cwd: repo });
+  const tempConfig = mkdtempSync(join(tmpdir(), 'reflect-config-'));
+  writeFileSync(join(tempConfig, 'repo-killlist.json'), JSON.stringify([]));
   const fixturePath = writeFixtureTranscript();
   const tempMemDir = mkdtempSync(join(tmpdir(), 'reflect-memdir-'));
-  const env = { ...process.env, REFLECT_DRY_RUN: '1', REFLECT_MEMORY_DIR: tempMemDir };
+  const env = {
+    ...process.env,
+    REFLECT_DRY_RUN: '1',
+    REFLECT_MEMORY_DIR: tempMemDir,
+    REFLECT_CONFIG_DIR: tempConfig,
+  };
   delete env.CLAUDE_REFLECT;
 
   execFileSync(
     'node',
-    ['claude/reflect/hook/run.mjs', '--cwd', '/tmp', '--transcript', fixturePath, '--reason', 'logout'],
+    ['claude/reflect/hook/run.mjs', '--cwd', repo, '--transcript', fixturePath, '--reason', 'logout'],
     { env, cwd: WORKTREE_ROOT },
   );
 
@@ -109,18 +118,23 @@ test('dispatcher (no CLAUDE_REFLECT): real session-end reaches the gate => run:t
 });
 
 test('dispatcher (CLAUDE_REFLECT=1): recursive distiller-owned invocation is skipped => run:false', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'reflect-dispatch-repo-'));
+  execFileSync('git', ['init'], { cwd: repo });
+  const tempConfig = mkdtempSync(join(tmpdir(), 'reflect-config-'));
+  writeFileSync(join(tempConfig, 'repo-killlist.json'), JSON.stringify([]));
   const fixturePath = writeFixtureTranscript();
   const tempMemDir = mkdtempSync(join(tmpdir(), 'reflect-memdir-'));
   const env = {
     ...process.env,
     REFLECT_DRY_RUN: '1',
     REFLECT_MEMORY_DIR: tempMemDir,
+    REFLECT_CONFIG_DIR: tempConfig,
     CLAUDE_REFLECT: '1',
   };
 
   execFileSync(
     'node',
-    ['claude/reflect/hook/run.mjs', '--cwd', '/tmp', '--transcript', fixturePath, '--reason', 'logout'],
+    ['claude/reflect/hook/run.mjs', '--cwd', repo, '--transcript', fixturePath, '--reason', 'logout'],
     { env, cwd: WORKTREE_ROOT },
   );
 
