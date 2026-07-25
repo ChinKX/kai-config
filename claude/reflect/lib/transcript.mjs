@@ -16,13 +16,14 @@ export function parseTranscript(jsonlText) {
     try { rec = JSON.parse(line); } catch { continue; }
     if (!MESSAGE_TYPES.has(rec.type) || rec.isSidechain === true) continue;
     const content = rec.message?.content;
-    if (Array.isArray(content)) {
+    if (Array.isArray(content) && rec.type === 'assistant') {
       for (const b of content) {
         if (b.type === 'tool_use' && EDIT_RE.test(b.name || '')) editCount++;
       }
     }
     const text = blocksToText(content);
-    if (text || rec.type !== 'system') messages.push({ role: rec.message?.role || rec.type, text });
+    // Only include records with non-empty text content to avoid inflating turnCount with empty tool-result echoes
+    if (text) messages.push({ role: rec.message?.role || rec.type, text });
   }
   return { messages, editCount, turnCount: messages.length };
 }

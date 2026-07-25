@@ -19,3 +19,20 @@ test('parses messages, drops sidechain + non-message, counts edits/turns', () =>
   assert.equal(r.editCount, 1);
   assert.equal(r.turnCount, 2);
 });
+
+test('user record with only tool_result block does not increase turnCount', () => {
+  const jsonl = JSON.stringify({ type: 'user', message: { role: 'user', content: [
+    { type: 'tool_result', content: 'result text' }
+  ] } });
+  const r = parseTranscript(jsonl);
+  assert.equal(r.messages.length, 0);
+  assert.equal(r.turnCount, 0);
+});
+
+test('tool_use Edit block on user record does not increase editCount', () => {
+  const jsonl = JSON.stringify({ type: 'user', message: { role: 'user', content: [
+    { type: 'tool_use', name: 'Edit', input: {} }
+  ] } });
+  const r = parseTranscript(jsonl);
+  assert.equal(r.editCount, 0);
+});
