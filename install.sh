@@ -52,6 +52,9 @@ copy_baseline claude/settings.json "$HOME/.claude/settings.json"
 # 4) Enable the pre-commit leak gate for this clone.
 git -C "$REPO" config core.hooksPath .githooks && echo "config   core.hooksPath=.githooks"
 
+# 5) reflect tool: opt-in adoption, gated — see claude/reflect/install.sh for details.
+bash "$REPO/claude/reflect/install.sh"
+
 echo ""
 echo "Done. Restart Claude Code to load CLAUDE.md, then run: source ~/.zshrc"
 echo "Per-machine / internal settings go directly in ~/.claude/settings.json (a local copy, never tracked)."

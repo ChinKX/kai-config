@@ -5,3 +5,6 @@
 local.md
 claude/local.md
 **/settings.local.json
+
+# reflect — machine-local, never tracked
+claude/reflect/**/*.local.*
