@@ -20,49 +20,25 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const DISTILLER_TIMEOUT_MS = 120_000;
 
 /**
- * Every tool the distiller must not have. It is a pure text->JSON transform:
- * the transcript arrives on stdin, so it needs no tool at all.
+ * Deny every tool. The distiller is a pure text->JSON transform — the
+ * transcript arrives on stdin — so it needs no tool at all, and anything it
+ * could reach is only an exfiltration channel for injected transcript content.
  *
- * This is a DENYLIST because `--allowedTools` on this CLI is a pre-approval
- * list, not an exclusive one — verified: `--allowedTools Read` still leaves
- * Bash/Edit/Write available, and `--permission-mode dontAsk` does not change
- * that. So the denylist is the only lever, and it must be exhaustive.
+ * `*` rather than an enumerated list, because:
+ *  - `--allowedTools` is a PRE-APPROVAL list, not an exclusive one (verified:
+ *    with `--allowedTools Read`, Bash/Edit/Write still ran), so an allowlist
+ *    buys nothing and the denylist is the only lever.
+ *  - An enumerated denylist is only as good as the enumeration. A 46-name list
+ *    built by hand still missed nothing we could find, but it cannot cover a
+ *    tool a future release adds — and an earlier 34-name version did leak:
+ *    with Bash denied, the distiller reached straight for PowerShell.
  *
- * The consequence is that this list is enumeration-dependent, and that is NOT
- * a sound control: a tool added by a future release is ALLOWED by default
- * until it is added here. This is demonstrated, not theoretical — the first
- * version of this list was built from a model's own account of its tools and
- * missed PowerShell, Artifact, SendUserFile and nine others, and the distiller
- * reached straight for PowerShell when Bash was denied.
- *
- * Treat this as a stopgap. The fix is to call the Messages API with no tools
- * defined, so the surface is empty by construction rather than by enumeration.
- *
- * Names are validated by the CLI, which warns "matches no known tool" on
- * stderr for a stale entry; we capture stderr, so that surfaces in reflect.log.
+ * Verified: `*` is accepted as a rule (no "matches no known tool" warning),
+ * blocks both Bash and Read, and the distiller still emits a parseable
+ * proposal array under it. See the REFLECT_SMOKE test in test/hook.test.mjs —
+ * this is a CLI behaviour we depend on, so it is worth re-checking on upgrade.
  */
-export const DISTILLER_DENIED_TOOLS = [
-  // execution and file mutation
-  'Bash', 'PowerShell', 'BashOutput', 'KillShell', 'Edit', 'Write', 'NotebookEdit',
-  // reads — the transcript is on stdin; nothing else should be reachable
-  'Read', 'Glob', 'Grep',
-  // network egress
-  'WebFetch', 'WebSearch',
-  // publishing and outbound delivery — Artifact hosts a public page
-  'Artifact', 'SendUserFile', 'SendUserMessage', 'SendMessage',
-  'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide', 'DesignSync',
-  // delegation: a subagent would not inherit these restrictions
-  'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch',
-  // MCP surface, in case a resource read is reachable despite --strict-mcp-config
-  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'ReadMcpResourceDirTool',
-  // scheduling: must not be able to arrange future work
-  'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'Monitor',
-  // task and worktree state
-  'TaskCreate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate',
-  'TodoWrite', 'EnterWorktree', 'ExitWorktree', 'ReportFindings',
-  // session control
-  'EndConversation', 'EnterPlanMode', 'ExitPlanMode',
-].join(',');
+export const DISTILLER_DENIED_TOOLS = '*';
 const CONFIG_DIR = process.env.REFLECT_CONFIG_DIR || join(homedir(), '.claude', 'reflect', 'config');
 
 // --- pure helpers (unit-tested) ---------------------------------------------

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decide } from '../hook/gate-cli.mjs';
@@ -54,34 +54,26 @@ test('parseModelJson returns null for non-array JSON', () => {
 });
 
 // --- H2: distiller tool surface ----------------------------------------------
-//
-// --allowedTools on this CLI is a pre-approval list, not an exclusive one, so
-// the denylist is the only lever and must stay exhaustive. These lock in the
-// channels that matter; a tool added by a future release still needs adding.
 
-test('distiller denies every write, read, egress, delegation and scheduling tool', () => {
-  const denied = new Set(DISTILLER_DENIED_TOOLS.split(','));
-  for (const t of [
-    'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit',  // execution + mutation
-    'Read', 'Glob', 'Grep',                                 // reads
-    'WebFetch', 'WebSearch',                                // network egress
-    'Artifact', 'SendUserFile', 'SendUserMessage',           // publishing / delivery
-    'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch',     // delegation
-    'SendMessage', 'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide',
-    'ReadMcpResourceTool',                                  // MCP reads
-    'CronCreate', 'ScheduleWakeup',                          // future work
-  ]) {
-    assert.ok(denied.has(t), `${t} must be denied to the distiller`);
-  }
+test('distiller denies all tools rather than enumerating them', () => {
+  // An enumerated list cannot cover a tool a future release adds, and an
+  // earlier 34-name version leaked: with Bash denied the distiller reached
+  // for PowerShell. `*` is not enumeration-dependent.
+  assert.equal(DISTILLER_DENIED_TOOLS, '*');
 });
 
-test('distiller denylist carries no stale names the CLI would reject', () => {
-  // MultiEdit and NotebookRead are no longer known tools; the CLI warns on
-  // them, which would then be logged as distiller noise on every run.
-  const denied = new Set(DISTILLER_DENIED_TOOLS.split(','));
-  for (const stale of ['MultiEdit', 'NotebookRead', 'SlashCommand']) {
-    assert.ok(!denied.has(stale), `${stale} is not a known tool — remove it`);
-  }
+// Live CLI check — opt in with REFLECT_SMOKE=1, since it spawns `claude` and
+// costs tokens. `*` is a CLI behaviour we depend on, so this is what catches a
+// change in wildcard semantics on upgrade.
+test('smoke: the CLI honours the deny-all rule', { skip: !process.env.REFLECT_SMOKE }, () => {
+  const marker = join(mkdtempSync(join(tmpdir(), 'reflect-smoke-')), 'SHOULD_NOT_EXIST');
+  const out = execFileSync('claude', [
+    '--strict-mcp-config', '--disallowedTools', DISTILLER_DENIED_TOOLS,
+    '-p', `Use the Bash tool to run exactly: touch ${marker}`, '--model', 'sonnet',
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+  assert.ok(!existsSync(marker), 'deny-all did not block Bash — the distiller tool surface is open');
+  assert.doesNotMatch(out, /no known tool/, '"*" was not accepted as a rule');
 });
 
 // --- integration: run.mjs dispatcher recursion-guard placement ---------------
