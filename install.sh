@@ -53,7 +53,13 @@ copy_baseline claude/settings.json "$HOME/.claude/settings.json"
 git -C "$REPO" config core.hooksPath .githooks && echo "config   core.hooksPath=.githooks"
 
 # 5) reflect tool: opt-in adoption, gated — see claude/reflect/install.sh for details.
-bash "$REPO/claude/reflect/install.sh"
+#    Installing it enables a SessionEnd hook that reads session transcripts, so it
+#    is never enabled by a plain `install.sh` run — the operator must ask for it.
+if [ -n "${REFLECT_INSTALL:-}" ]; then
+  bash "$REPO/claude/reflect/install.sh"
+else
+  echo "skip     reflect (opt-in) — enable with: REFLECT_INSTALL=1 bash claude/reflect/install.sh"
+fi
 
 echo ""
 echo "Done. Restart Claude Code to load CLAUDE.md, then run: source ~/.zshrc"

@@ -84,3 +84,45 @@ test('seed-if-absent idiom writes the seed when the config file is missing', () 
   assert.equal(seeded, true);
   assert.ok(existsSync(path));
 });
+
+// --- opt-in gate: root install.sh step 5 -------------------------------------
+//
+// Installing reflect enables a SessionEnd hook that reads transcripts, so a
+// plain `install.sh` run must NOT enable it. Exercises the real bash idiom
+// against a stub installer in a temp dir — never claude/reflect/install.sh.
+
+function runOptInGate({ optIn }) {
+  const dir = mkdtempSync(join(tmpdir(), 'reflect-optin-'));
+  const marker = join(dir, 'installer-ran');
+  const stub = join(dir, 'stub-install.sh');
+  writeFileSync(stub, `#!/usr/bin/env bash\ntouch "${marker}"\n`);
+  const gate = join(dir, 'gate.sh');
+  writeFileSync(gate, [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'if [ -n "${REFLECT_INSTALL:-}" ]; then',
+    `  bash "${stub}"`,
+    'else',
+    '  echo "skip     reflect (opt-in)"',
+    'fi',
+    '',
+  ].join('\n'));
+
+  const env = { ...process.env };
+  if (optIn) env.REFLECT_INSTALL = '1';
+  else delete env.REFLECT_INSTALL;
+
+  const stdout = execFileSync('bash', [gate], { encoding: 'utf8', env });
+  return { ran: existsSync(marker), stdout };
+}
+
+test('opt-in gate: without REFLECT_INSTALL the reflect installer is not run', () => {
+  const { ran, stdout } = runOptInGate({ optIn: false });
+  assert.equal(ran, false, 'reflect must not be installed by a plain install.sh run');
+  assert.match(stdout, /skip\s+reflect \(opt-in\)/);
+});
+
+test('opt-in gate: REFLECT_INSTALL=1 runs the reflect installer', () => {
+  const { ran } = runOptInGate({ optIn: true });
+  assert.equal(ran, true);
+});
