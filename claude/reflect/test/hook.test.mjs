@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decide } from '../hook/gate-cli.mjs';
-import { capTranscript, parseModelJson } from '../hook/run.mjs';
+import { capTranscript, parseModelJson, DISTILLER_DENIED_TOOLS } from '../hook/run.mjs';
 
 const WORKTREE_ROOT = join(import.meta.dirname, '..', '..', '..');
 
@@ -51,6 +51,35 @@ test('parseModelJson returns null for malformed input', () => {
 
 test('parseModelJson returns null for non-array JSON', () => {
   assert.equal(parseModelJson('{"verdict":"ADD"}'), null);
+});
+
+// --- H2: distiller tool surface ----------------------------------------------
+//
+// --allowedTools on this CLI is a pre-approval list, not an exclusive one, so
+// the denylist is the only lever and must stay exhaustive. These lock in the
+// channels that matter; a tool added by a future release still needs adding.
+
+test('distiller denies every write, read, egress, delegation and scheduling tool', () => {
+  const denied = new Set(DISTILLER_DENIED_TOOLS.split(','));
+  for (const t of [
+    'Bash', 'Edit', 'Write', 'NotebookEdit',            // mutation
+    'Read', 'Glob', 'Grep',                             // reads
+    'WebFetch', 'WebSearch',                            // egress
+    'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch', // delegation
+    'SendMessage', 'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide',
+    'CronCreate', 'ScheduleWakeup',                     // future work
+  ]) {
+    assert.ok(denied.has(t), `${t} must be denied to the distiller`);
+  }
+});
+
+test('distiller denylist carries no stale names the CLI would reject', () => {
+  // MultiEdit and NotebookRead are no longer known tools; the CLI warns on
+  // them, which would then be logged as distiller noise on every run.
+  const denied = new Set(DISTILLER_DENIED_TOOLS.split(','));
+  for (const stale of ['MultiEdit', 'NotebookRead', 'SlashCommand']) {
+    assert.ok(!denied.has(stale), `${stale} is not a known tool — remove it`);
+  }
 });
 
 // --- integration: run.mjs dispatcher recursion-guard placement ---------------

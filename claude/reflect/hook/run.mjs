@@ -18,6 +18,41 @@ import { appendLedger, logLine } from '../lib/queue.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DISTILLER_TIMEOUT_MS = 120_000;
+
+/**
+ * Every tool the distiller must not have. It is a pure text->JSON transform:
+ * the transcript arrives on stdin, so it needs no tool at all.
+ *
+ * This is a DENYLIST because `--allowedTools` on this CLI is a pre-approval
+ * list, not an exclusive one — verified: `--allowedTools Read` still leaves
+ * Bash/Edit/Write available, and `--permission-mode dontAsk` does not change
+ * that. So the denylist is the only lever, and it must be exhaustive.
+ *
+ * The consequence is that this list is enumeration-dependent: a tool added by
+ * a future Claude Code release is ALLOWED by default until it is added here.
+ * The structural fix is to call the Messages API with no tools defined rather
+ * than shelling out to an agentic CLI — see the note in the spec.
+ *
+ * Names are validated by the CLI, which warns "matches no known tool" on
+ * stderr for a stale entry; we capture stderr, so that surfaces in reflect.log.
+ */
+export const DISTILLER_DENIED_TOOLS = [
+  // execution and file mutation
+  'Bash', 'Edit', 'Write', 'NotebookEdit',
+  // reads — the transcript is on stdin; nothing else should be reachable
+  'Read', 'Glob', 'Grep',
+  // network egress
+  'WebFetch', 'WebSearch',
+  // delegation: a subagent would not inherit these restrictions
+  'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch',
+  // outbound messaging / publishing
+  'SendMessage', 'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide', 'DesignSync',
+  // scheduling: must not be able to arrange future work
+  'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'Monitor',
+  // task and worktree state
+  'TaskCreate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate',
+  'TodoWrite', 'EnterWorktree', 'ExitWorktree', 'ReportFindings',
+].join(',');
 const CONFIG_DIR = process.env.REFLECT_CONFIG_DIR || join(homedir(), '.claude', 'reflect', 'config');
 
 // --- pure helpers (unit-tested) ---------------------------------------------
@@ -122,11 +157,14 @@ function runDistiller({ promptText, topicText, transcriptText }) {
   return new Promise((resolve) => {
     let child;
     try {
-      // verify in smoke test: a distiller tool-write is denied
       child = spawn('claude', [
         '-p', '--model', process.env.REFLECT_MODEL || 'sonnet',
         '--effort', process.env.REFLECT_EFFORT || 'high',
-        '--disallowedTools', 'Write,Edit,MultiEdit,NotebookEdit,Bash',
+        '--disallowedTools', DISTILLER_DENIED_TOOLS,
+        // No MCP servers: --strict-mcp-config limits them to those passed via
+        // --mcp-config, and we pass none. Without this, every MCP tool the
+        // operator has connected would be reachable and un-enumerable above.
+        '--strict-mcp-config',
       ], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_REFLECT: '1' } });
     } catch (err) {
       resolve({ ok: false, status: 'error', error: String(err) });
