@@ -62,12 +62,14 @@ test('parseModelJson returns null for non-array JSON', () => {
 test('distiller denies every write, read, egress, delegation and scheduling tool', () => {
   const denied = new Set(DISTILLER_DENIED_TOOLS.split(','));
   for (const t of [
-    'Bash', 'Edit', 'Write', 'NotebookEdit',            // mutation
-    'Read', 'Glob', 'Grep',                             // reads
-    'WebFetch', 'WebSearch',                            // egress
-    'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch', // delegation
+    'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit',  // execution + mutation
+    'Read', 'Glob', 'Grep',                                 // reads
+    'WebFetch', 'WebSearch',                                // network egress
+    'Artifact', 'SendUserFile', 'SendUserMessage',           // publishing / delivery
+    'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch',     // delegation
     'SendMessage', 'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide',
-    'CronCreate', 'ScheduleWakeup',                     // future work
+    'ReadMcpResourceTool',                                  // MCP reads
+    'CronCreate', 'ScheduleWakeup',                          // future work
   ]) {
     assert.ok(denied.has(t), `${t} must be denied to the distiller`);
   }

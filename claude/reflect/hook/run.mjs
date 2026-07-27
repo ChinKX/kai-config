@@ -28,30 +28,40 @@ const DISTILLER_TIMEOUT_MS = 120_000;
  * Bash/Edit/Write available, and `--permission-mode dontAsk` does not change
  * that. So the denylist is the only lever, and it must be exhaustive.
  *
- * The consequence is that this list is enumeration-dependent: a tool added by
- * a future Claude Code release is ALLOWED by default until it is added here.
- * The structural fix is to call the Messages API with no tools defined rather
- * than shelling out to an agentic CLI — see the note in the spec.
+ * The consequence is that this list is enumeration-dependent, and that is NOT
+ * a sound control: a tool added by a future release is ALLOWED by default
+ * until it is added here. This is demonstrated, not theoretical — the first
+ * version of this list was built from a model's own account of its tools and
+ * missed PowerShell, Artifact, SendUserFile and nine others, and the distiller
+ * reached straight for PowerShell when Bash was denied.
+ *
+ * Treat this as a stopgap. The fix is to call the Messages API with no tools
+ * defined, so the surface is empty by construction rather than by enumeration.
  *
  * Names are validated by the CLI, which warns "matches no known tool" on
  * stderr for a stale entry; we capture stderr, so that surfaces in reflect.log.
  */
 export const DISTILLER_DENIED_TOOLS = [
   // execution and file mutation
-  'Bash', 'Edit', 'Write', 'NotebookEdit',
+  'Bash', 'PowerShell', 'BashOutput', 'KillShell', 'Edit', 'Write', 'NotebookEdit',
   // reads — the transcript is on stdin; nothing else should be reachable
   'Read', 'Glob', 'Grep',
   // network egress
   'WebFetch', 'WebSearch',
+  // publishing and outbound delivery — Artifact hosts a public page
+  'Artifact', 'SendUserFile', 'SendUserMessage', 'SendMessage',
+  'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide', 'DesignSync',
   // delegation: a subagent would not inherit these restrictions
   'Agent', 'Task', 'Workflow', 'Skill', 'ToolSearch',
-  // outbound messaging / publishing
-  'SendMessage', 'PushNotification', 'RemoteTrigger', 'ShareOnboardingGuide', 'DesignSync',
+  // MCP surface, in case a resource read is reachable despite --strict-mcp-config
+  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'ReadMcpResourceDirTool',
   // scheduling: must not be able to arrange future work
   'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'Monitor',
   // task and worktree state
   'TaskCreate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate',
   'TodoWrite', 'EnterWorktree', 'ExitWorktree', 'ReportFindings',
+  // session control
+  'EndConversation', 'EnterPlanMode', 'ExitPlanMode',
 ].join(',');
 const CONFIG_DIR = process.env.REFLECT_CONFIG_DIR || join(homedir(), '.claude', 'reflect', 'config');
 
