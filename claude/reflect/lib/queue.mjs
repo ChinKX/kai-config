@@ -22,11 +22,20 @@ export function enqueue(memoryDir, proposal) {
   return dest;
 }
 
+/**
+ * Queued proposals, skipping any file that is unreadable or not valid JSON —
+ * one corrupt entry must not block the whole review. Skips go to reflect.log,
+ * which the review already surfaces, so they are not lost silently.
+ */
 export function readQueue(memoryDir) {
   const dir = join(memoryDir, '.reflect', 'queue');
   let files = [];
   try { files = readdirSync(dir).filter(f => f.endsWith('.json')); } catch { return []; }
-  return files.map(f => ({ file: join(dir, f), proposal: JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
+  return files.flatMap((f) => {
+    const file = join(dir, f);
+    try { return [{ file, proposal: JSON.parse(readFileSync(file, 'utf8')) }]; }
+    catch { logLine(memoryDir, { event: 'queue-skip', reason: 'unreadable', file: f }); return []; }
+  });
 }
 
 const appendJsonl = (memoryDir, file, obj) =>

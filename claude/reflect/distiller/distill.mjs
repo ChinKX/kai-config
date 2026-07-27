@@ -38,20 +38,27 @@ function collectStrings(v, acc = []) {
 export function processProposals(rawProposals, { memoryDir, cfg }) {
   let written = 0, dropped = 0;
   for (const p of rawProposals) {
-    const rawEv = (p && typeof p.evidence === 'object' && p.evidence) ? p.evidence : {};
+    // parseModelJson only guarantees an array — entries can be null or scalars.
+    // Drop a bad entry rather than letting it take the whole batch down.
+    if (!p || typeof p !== 'object' || Array.isArray(p)) {
+      dropped++;
+      logLine(memoryDir, { event: 'drop', reason: 'malformed-proposal' });
+      continue;
+    }
+    const rawEv = (typeof p.evidence === 'object' && p.evidence) ? p.evidence : {};
     // rebuild from allowlists; unknown fields dropped by construction
     const out = pick(p, TOP_KEYS);
     out.evidence = pick(rawEv, EVIDENCE_KEYS);
     // topic-exclusion over ALL free-text (pre-scrub)
     if (isExcludedTopic(collectStrings(out).join(' \n '), cfg)) {
       dropped++;
-      logLine(memoryDir, { event: 'drop', reason: 'excluded-topic', sessionId: asStr(p?.sessionId) });
+      logLine(memoryDir, { event: 'drop', reason: 'excluded-topic', sessionId: asStr(p.sessionId) });
       continue;
     }
     // scrub every string value anywhere in the allowlisted object
     const flag = { hadPII: false };
     const scrubbed = scrubDeep(out, cfg, flag);
-    if (flag.hadPII) logLine(memoryDir, { event: 'redacted', sessionId: asStr(p?.sessionId) });
+    if (flag.hadPII) logLine(memoryDir, { event: 'redacted', sessionId: asStr(p.sessionId) });
     enqueue(memoryDir, scrubbed);
     written++;
   }

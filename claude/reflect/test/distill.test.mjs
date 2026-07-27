@@ -46,6 +46,16 @@ test('drops a proposal whose excluded topic hides in the paraphrase', () => {
   assert.equal(r.written, 0);
 });
 
+// parseModelJson guarantees only Array-ness, so entries can be anything.
+test('a malformed entry is dropped without taking the batch down', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  const raw = [null, 'just a string', 42, ['nested'], { verdict: 'ADD', sessionId: 's', proposed: 'uses pnpm', evidence: {} }];
+  const r = processProposals(raw, { memoryDir: md, cfg });
+  assert.equal(r.written, 1, 'the one good proposal must still be queued');
+  assert.equal(r.dropped, 4);
+  assert.equal(readQueue(md).length, 1);
+});
+
 test('scrubs PII in a non-array supersedes string', () => {
   const md = mkdtempSync(join(tmpdir(), 'refl-'));
   const raw = [{ verdict: 'ADD', sessionId: 's', proposed: 'uses pnpm',

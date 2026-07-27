@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enqueue, readQueue, appendLedger } from '../lib/queue.mjs';
@@ -26,6 +26,20 @@ test('enqueue tolerates a non-string sessionId without coercing it into the name
   const dest = enqueue(md, { verdict: 'ADD', sessionId: {}, proposed: 'x' });
   assert.ok(dest.startsWith(join(md, '.reflect', 'queue') + '/'));
   assert.doesNotMatch(dest, /object|Object/);
+});
+
+test('readQueue skips a corrupt file, logs it, and returns the rest', () => {
+  const md = mkdtempSync(join(tmpdir(), 'refl-'));
+  enqueue(md, { verdict: 'ADD', sessionId: 'good', proposed: 'x' });
+  writeFileSync(join(md, '.reflect', 'queue', 'corrupt.json'), '{ not json');
+
+  const q = readQueue(md);
+  assert.equal(q.length, 1, 'one corrupt file must not block the review');
+  assert.equal(q[0].proposal.sessionId, 'good');
+
+  const log = readFileSync(join(md, '.reflect', 'reflect.log'), 'utf8');
+  assert.match(log, /queue-skip/);
+  assert.match(log, /corrupt\.json/);
 });
 
 test('appendLedger writes newline-delimited JSON', () => {

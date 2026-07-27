@@ -1,5 +1,7 @@
 const MESSAGE_TYPES = new Set(['user', 'assistant', 'system']);
-const EDIT_RE = /edit|write|str_replace|multiedit/i;
+// Anchored: an unanchored match counted TodoWrite as a file edit, letting the
+// significance gate pass on sessions that never touched a file.
+const EDIT_RE = /^(edit|write|multiedit|notebookedit|str_replace\w*)$/i;
 
 /** Flatten a message `content` field — a bare string, or an array of blocks — to plain text. */
 export function blocksToText(content, sep = '\n') {

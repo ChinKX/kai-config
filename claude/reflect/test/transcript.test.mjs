@@ -29,6 +29,27 @@ test('user record with only tool_result block does not increase turnCount', () =
   assert.equal(r.turnCount, 0);
 });
 
+test('TodoWrite is not counted as a file edit', () => {
+  const lines = [
+    { type: 'user', message: { role: 'user', content: 'plan this out' } },
+    { type: 'assistant', message: { role: 'assistant', content: [
+      { type: 'text', text: 'planning' },
+      { type: 'tool_use', name: 'TodoWrite', input: {} },
+    ] } },
+  ].map((r) => JSON.stringify(r)).join('\n');
+  assert.equal(parseTranscript(lines).editCount, 0);
+});
+
+test('the real edit tool names are still counted', () => {
+  for (const name of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'str_replace_editor']) {
+    const lines = JSON.stringify({
+      type: 'assistant',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name, input: {} }] },
+    });
+    assert.equal(parseTranscript(lines).editCount, 1, `${name} should count as an edit`);
+  }
+});
+
 test('tool_use Edit block on user record does not increase editCount', () => {
   const jsonl = JSON.stringify({ type: 'user', message: { role: 'user', content: [
     { type: 'tool_use', name: 'Edit', input: {} }

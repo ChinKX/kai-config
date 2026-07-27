@@ -134,6 +134,7 @@ function runDistiller({ promptText, topicText, transcriptText }) {
     }
 
     let out = '';
+    let err = '';
     let settled = false;
     const finish = (result) => {
       if (settled) return;
@@ -147,12 +148,19 @@ function runDistiller({ promptText, topicText, transcriptText }) {
     }, DISTILLER_TIMEOUT_MS);
 
     child.stdout.on('data', (d) => { out += d.toString(); });
-    child.on('error', (err) => finish({ ok: false, status: 'error', error: String(err) }));
+    // stderr MUST be drained: an undrained pipe fills at ~64KB and blocks the
+    // child until the timeout kills it. Capped, and kept for the failure log —
+    // this runs detached, so an unreproducible failure is all we ever get.
+    child.stderr.on('data', (d) => { if (err.length < 4096) err += d.toString(); });
+    child.on('error', (e) => finish({ ok: false, status: 'error', error: String(e) }));
     child.on('close', (code) => {
-      if (code !== 0) { finish({ ok: false, status: 'error', error: `exit ${code}` }); return; }
+      if (code !== 0) { finish({ ok: false, status: 'error', error: `exit ${code}: ${err.slice(0, 500)}` }); return; }
       finish({ ok: true, out });
     });
 
+    // If the child dies before reading its input, this write raises EPIPE; an
+    // unhandled stream error would kill the dispatcher before it can log.
+    child.stdin.on('error', (e) => finish({ ok: false, status: 'error', error: String(e) }));
     child.stdin.write(`${promptText}\n\n${topicText}\n\n${transcriptText}`);
     child.stdin.end();
   });
@@ -202,7 +210,9 @@ async function main() {
   if (!gateResult.run) return;
 
   const promptText = readFileSync(join(__dirname, '..', 'distiller', 'prompt.md'), 'utf8');
-  const topicText = readTopicText(memoryDir);
+  // Cap the memory store too, not just the transcript — a large store would
+  // otherwise blow the prompt budget the transcript cap is there to protect.
+  const topicText = capTranscript(readTopicText(memoryDir), 60000);
   // I2: feed the distiller the filtered, already-parsed conversation rather
   // than the raw transcript JSONL, so sidechain records, non-message
   // records, and base64/tool-payload noise never reach the model (spec §9).
