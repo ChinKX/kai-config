@@ -11,9 +11,9 @@ const cfg = {
 };
 
 test('scrub redacts NRIC in both formats and flags hadPII', () => {
-  const r = scrub('cust 900101-01-1234 acct 900101011234 ok', cfg);
+  const r = scrub('cust 000000-00-0000 acct 000000000000 ok', cfg);
   assert.equal(r.hadPII, true);
-  assert.ok(!/900101/.test(r.text));
+  assert.ok(!/000000/.test(r.text));
   assert.match(r.text, /\[REDACTED\]/);
 });
 test('clean engineering text is untouched', () => {
@@ -33,7 +33,7 @@ test('loadConfig reads pattern files and applies correct flags', () => {
   const cfg = loadConfig(dir);
   assert.ok(cfg.pii[0].flags.includes('g'));
   assert.ok(cfg.topics[0].flags.includes('i'));
-  assert.equal(scrub('acct 900101011234 ok', cfg).hadPII, true);
+  assert.equal(scrub('acct 000000000000 ok', cfg).hadPII, true);
   assert.equal(isExcludedTopic('this touches aml rules', cfg), true);
 });
 

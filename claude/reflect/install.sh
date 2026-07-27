@@ -2,8 +2,9 @@
 # claude/reflect/install.sh — symlink source, jq-merge the hook, seed local config.
 #
 # Adoption is opt-in and gated: running this script enables a SessionEnd hook that
-# reads transcripts to propose memory updates. Enabling it at Ryt Bank requires
-# Risk / Compliance sign-off — see the final message below.
+# reads transcripts to propose memory updates. Enabling it in a regulated or
+# PII-sensitive environment requires appropriate risk/compliance sign-off —
+# see the final message below.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,6 +43,6 @@ echo "hook     SessionEnd -> $SRC/hook/reflect-hook.sh (async)"
 echo ""
 echo "reflect installed. Restart Claude Code to load the hook."
 echo ""
-echo "NOTE (Ryt Bank): this hook reads session transcripts to propose memory updates."
-echo "Enabling it requires Risk / Compliance / Legal sign-off before it is turned on"
-echo "for any team handling customer data, AML/CFT, credit decisioning, or PDPA-sensitive flows."
+echo "NOTE: this hook reads session transcripts to propose memory updates."
+echo "In a regulated environment, get the appropriate risk/compliance/legal sign-off before"
+echo "turning it on for any team handling customer data, AML/CFT, credit, or PDPA-sensitive flows."
