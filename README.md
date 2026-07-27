@@ -25,7 +25,6 @@ RTK (Rust Token Killer) and its `PreToolUse` hook (`~/.claude/hooks/rtk-rewrite.
 
 `claude/output-styles/*.md` are custom Claude Code [output styles](https://code.claude.com/docs/en/output-styles) — switchable modes that reshape *how* Claude responds (tone, format), layered on top of `CLAUDE.md`. Only one is active at a time; activate one with `/config` → Output style (it takes effect after `/clear` or the next session). `install.sh` symlinks each into `~/.claude/output-styles/`, so they stay in lockstep like `CLAUDE.md`, and machine-local styles you don't track can sit alongside them.
 
-- **Visualisation-first** — lead with the clearest visual (diagram, table) and ship plans, investigations, and comparisons as artifacts.
 - **ELI5** — short, plain-language answers for low-energy sessions.
 
 ## Claude settings
