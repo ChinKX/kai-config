@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, statSync, existsSy
 import { join, basename } from 'node:path';
 import { listTopicFiles } from '../lib/paths.mjs';
 import { blocksToText } from '../lib/transcript.mjs';
+import { mdRefsIn } from '../lib/memory-index.mjs';
 
 const AXES = ['generality', 'relevance', 'currency', 'nonRedundancy', 'frequency', 'specificity'];
 
@@ -125,9 +126,7 @@ function buildTranscriptIndex(transcriptDirs, memoryDir) {
 function parseReferencedFiles(memoryDir) {
   const p = join(memoryDir, 'MEMORY.md');
   if (!existsSync(p)) return new Set();
-  const text = readFileSync(p, 'utf8');
-  const matches = text.match(/[\w.\-/]+\.md/g) || [];
-  return new Set(matches.map(m => basename(m)).filter(m => m !== 'MEMORY.md'));
+  return new Set(mdRefsIn(readFileSync(p, 'utf8')).filter(m => m !== 'MEMORY.md'));
 }
 
 // --- gather() ----------------------------------------------------------------
