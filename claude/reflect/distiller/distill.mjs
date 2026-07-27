@@ -6,6 +6,13 @@ const TOP_KEYS = ['verdict', 'origin', 'kind', 'scope', 'target', 'proposed', 's
 const EVIDENCE_KEYS = ['pointer', 'paraphrase', 'sightings', 'auditScore'];
 const asStr = (v) => (typeof v === 'string' ? v : '');
 
+/** Copy only `keys` across — anything not named is dropped by construction. */
+function pick(src, keys) {
+  const out = {};
+  for (const k of keys) if (src[k] !== undefined) out[k] = src[k];
+  return out;
+}
+
 function scrubDeep(v, cfg, flag) {
   if (typeof v === 'string') {
     const s = scrub(v, cfg);
@@ -33,11 +40,8 @@ export function processProposals(rawProposals, { memoryDir, cfg }) {
   for (const p of rawProposals) {
     const rawEv = (p && typeof p.evidence === 'object' && p.evidence) ? p.evidence : {};
     // rebuild from allowlists; unknown fields dropped by construction
-    const out = {};
-    for (const k of TOP_KEYS) if (p[k] !== undefined) out[k] = p[k];
-    const ev = {};
-    for (const k of EVIDENCE_KEYS) if (rawEv[k] !== undefined) ev[k] = rawEv[k];
-    out.evidence = ev;
+    const out = pick(p, TOP_KEYS);
+    out.evidence = pick(rawEv, EVIDENCE_KEYS);
     // topic-exclusion over ALL free-text (pre-scrub)
     if (isExcludedTopic(collectStrings(out).join(' \n '), cfg)) {
       dropped++;

@@ -3,7 +3,7 @@
 // Parses the transcript, runs the significance gate, and (on pass) invokes the
 // distiller and applies its proposals through the safety filter. Always
 // side-effect-only from the hook's perspective: fire-and-forget, no stdout.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -11,7 +11,7 @@ import { spawn, execFileSync } from 'node:child_process';
 
 import { parseTranscript } from '../lib/transcript.mjs';
 import { decide } from './gate-cli.mjs';
-import { slugify } from '../lib/paths.mjs';
+import { slugify, listTopicFiles } from '../lib/paths.mjs';
 import { loadConfig } from '../lib/filter.mjs';
 import { processProposals } from '../distiller/distill.mjs';
 import { appendLedger, logLine } from '../lib/queue.mjs';
@@ -98,15 +98,9 @@ function gitRootOf(cwd) {
  * silently let a sensitive repo through.
  */
 function isRepoKilled(gitRoot) {
-  let raw;
-  try {
-    raw = readFileSync(join(CONFIG_DIR, 'repo-killlist.json'), 'utf8');
-  } catch {
-    return { killed: true, reason: 'killlist-unreadable' };
-  }
   let list;
   try {
-    list = JSON.parse(raw);
+    list = JSON.parse(readFileSync(join(CONFIG_DIR, 'repo-killlist.json'), 'utf8'));
   } catch {
     return { killed: true, reason: 'killlist-unreadable' };
   }
@@ -115,19 +109,8 @@ function isRepoKilled(gitRoot) {
   return { killed: false };
 }
 
-function listTopicFiles(memoryDir) {
-  try {
-    return readdirSync(memoryDir, { withFileTypes: true })
-      .filter((d) => d.isFile() && d.name.endsWith('.md'))
-      .map((d) => d.name)
-      .sort();
-  } catch {
-    return [];
-  }
-}
-
 function readTopicText(memoryDir) {
-  return listTopicFiles(memoryDir)
+  return listTopicFiles(memoryDir, { includeIndex: true })
     .map((f) => {
       try { return `--- ${f} ---\n${readFileSync(join(memoryDir, f), 'utf8')}`; } catch { return ''; }
     })

@@ -54,7 +54,7 @@ export function applyProposal(memoryDir, p) {
     const arch = join(memoryDir, 'archive');
     mkdirSync(arch, { recursive: true });
     const body = existsSync(target) ? readFileSync(target, 'utf8') : '';
-    atomicWrite(join(arch, p.target), `<!-- expired: ${new Date().toISOString?.() ?? 'n/a'} -->\n${body}`);
+    atomicWrite(join(arch, p.target), `<!-- expired: ${new Date().toISOString()} -->\n${body}`);
     if (existsSync(target)) unlinkSync(target);
     updateIndex(memoryDir, p.target, { remove: true });
   } else {

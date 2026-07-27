@@ -1,10 +1,11 @@
 const MESSAGE_TYPES = new Set(['user', 'assistant', 'system']);
 const EDIT_RE = /edit|write|str_replace|multiedit/i;
 
-function blocksToText(content) {
+/** Flatten a message `content` field — a bare string, or an array of blocks — to plain text. */
+export function blocksToText(content, sep = '\n') {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+  return content.filter(b => b.type === 'text').map(b => b.text).join(sep);
 }
 
 export function parseTranscript(jsonlText) {

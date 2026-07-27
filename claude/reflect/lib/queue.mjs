@@ -21,12 +21,9 @@ export function readQueue(memoryDir) {
   return files.map(f => ({ file: join(dir, f), proposal: JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
 }
 
-export function appendLedger(memoryDir, obj) {
-  reflectDir(memoryDir);
-  appendFileSync(join(memoryDir, '.reflect', 'state.jsonl'), JSON.stringify(obj) + '\n');
-}
+const appendJsonl = (memoryDir, file, obj) =>
+  appendFileSync(join(reflectDir(memoryDir), file), JSON.stringify(obj) + '\n');
 
-export function logLine(memoryDir, obj) {
-  reflectDir(memoryDir);
-  appendFileSync(join(memoryDir, '.reflect', 'reflect.log'), JSON.stringify(obj) + '\n');
-}
+export const appendLedger = (memoryDir, obj) => appendJsonl(memoryDir, 'state.jsonl', obj);
+
+export const logLine = (memoryDir, obj) => appendJsonl(memoryDir, 'reflect.log', obj);

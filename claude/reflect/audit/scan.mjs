@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
+import { listTopicFiles } from '../lib/paths.mjs';
+import { blocksToText } from '../lib/transcript.mjs';
 
 const AXES = ['generality', 'relevance', 'currency', 'nonRedundancy', 'frequency', 'specificity'];
 
@@ -16,10 +18,7 @@ export function scoreMemory(mem, ctx = {}) {
 export function recallCount(memBodyTerms, transcriptIndex) {
   // transcriptIndex: Map<term, Set<sessionId>>; count sessions containing the rarest term
   if (!memBodyTerms.length) return 0;
-  const rarest = memBodyTerms
-    .map(t => ({ t, n: (transcriptIndex.get(t)?.size) ?? 0 }))
-    .sort((a, b) => a.n - b.n)[0];
-  return rarest.n;
+  return Math.min(...memBodyTerms.map(t => transcriptIndex.get(t)?.size ?? 0));
 }
 
 const WORD_RE = /[a-z]+/g;
@@ -31,16 +30,6 @@ function tokenize(text) {
 
 function distinctiveTokens(text) {
   return tokenize(text).filter(w => w.length >= 7);
-}
-
-// --- topic file enumeration -------------------------------------------------
-
-function listTopicFiles(memoryDir) {
-  if (!existsSync(memoryDir)) return [];
-  return readdirSync(memoryDir, { withFileTypes: true })
-    .filter(d => d.isFile() && d.name.endsWith('.md') && d.name !== 'MEMORY.md')
-    .map(d => d.name)
-    .sort();
 }
 
 // --- distinctive terms (rarity across the other memory files) --------------
@@ -67,12 +56,6 @@ function computeDistinctiveTerms(fileTexts) {
 
 // --- transcript index (with path+mtime+size cache) --------------------------
 
-function extractText(content) {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.filter(b => b.type === 'text').map(b => b.text).join(' ');
-  return '';
-}
-
 function buildFileTermMap(filePath) {
   const text = readFileSync(filePath, 'utf8');
   const terms = new Map(); // term -> Set<sessionId>
@@ -81,7 +64,7 @@ function buildFileTermMap(filePath) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const sessionId = rec.sessionId ?? rec.session_id ?? basename(filePath);
-    const bodyText = extractText(rec.message?.content);
+    const bodyText = blocksToText(rec.message?.content, ' ');
     if (!bodyText) continue;
     for (const term of tokenize(bodyText)) {
       if (!terms.has(term)) terms.set(term, new Set());
