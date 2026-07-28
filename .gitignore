@@ -8,3 +8,8 @@ claude/local.md
 
 # reflect — machine-local, never tracked
 claude/reflect/**/*.local.*
+
+# SDD build scaffolding (task briefs, review packages, progress ledger).
+# Process scratch, not product — and it quotes working notes verbatim, which is
+# the opposite of what this public repo wants.
+.superpowers/
