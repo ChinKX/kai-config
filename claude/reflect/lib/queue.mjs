@@ -44,3 +44,33 @@ const appendJsonl = (memoryDir, file, obj) =>
 export const appendLedger = (memoryDir, obj) => appendJsonl(memoryDir, 'state.jsonl', obj);
 
 export const logLine = (memoryDir, obj) => appendJsonl(memoryDir, 'reflect.log', obj);
+
+/** Rejected proposals, so the same lesson is not proposed forever. */
+export const appendDismissed = (memoryDir, obj) => appendJsonl(memoryDir, 'dismissed.jsonl', obj);
+
+/** Ledger records oldest-first; unparseable lines are skipped, not fatal. */
+export function readLedger(memoryDir) {
+  let raw;
+  try { raw = readFileSync(join(memoryDir, '.reflect', 'state.jsonl'), 'utf8'); } catch { return []; }
+  return raw.split('\n').flatMap((line) => {
+    if (!line.trim()) return [];
+    try { return [JSON.parse(line)]; } catch { return []; }
+  });
+}
+
+/**
+ * Derived from the ledger rather than stored in a counter file: the ledger is
+ * append-only, so there is no separate piece of state to corrupt or reset.
+ */
+export function sessionsSinceAudit(memoryDir) {
+  let n = 0;
+  for (const rec of readLedger(memoryDir)) {
+    if (rec?.event === 'audit') n = 0;
+    else if (rec?.event === 'session-end') n++;
+  }
+  return n;
+}
+
+/** Marks an audit pass in the ledger; resets what sessionsSinceAudit counts. */
+export const recordAudit = (memoryDir, obj = {}) =>
+  appendLedger(memoryDir, { event: 'audit', ts: new Date().toISOString(), ...obj });
