@@ -26,7 +26,8 @@ jobs:
               printf '%s\n' "$matches" | sed "s|^|  $f:|"
               hits=1
             fi
-          # -z: without it git quotes non-ASCII paths, and [ -f ] skips the file.
+          # -z gives us exact file names. Without it, git rewrites names like "é.txt"
+          # and the check skips the file.
           done < <(git ls-files -z)
           exit "$hits"
 

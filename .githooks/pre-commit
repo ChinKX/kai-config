@@ -18,9 +18,10 @@ while IFS= read -r -d '' f; do
     printf '%s\n' "$matches" | sed 's/^/     /'
     hits=1
   fi
-# ACMRT: include rename destinations (R) and type changes such as a symlink replaced
-# by a regular file (T), which plain ACM would silently skip.
-# -z: without it git quotes non-ASCII paths, and the quoted name matches no blob.
+# Check every file that is new, edited, renamed, or was a shortcut (symlink) and is
+# now a real file. The letters after --diff-filter choose these kinds of change.
+# -z gives us exact file names. Without it, git rewrites names like "é.txt" and the
+# check can't find the file.
 done < <(git diff --cached --name-only -z --diff-filter=ACMRT)
 
 if [ "$hits" -ne 0 ]; then
