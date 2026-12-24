@@ -80,3 +80,12 @@ jobs:
             grep -E '^(replace|backup)' run2.log
             exit 1
           fi
+
+      - name: Lines added by other tools survive a rerun
+        run: |
+          SANDBOX="$(mktemp -d)"
+          HOME="$SANDBOX" ./install.sh >/dev/null
+          printf '\n# some tool\nif true; then\n  export SOME_TOOL=1\nfi\n' >> "$SANDBOX/.zshrc"
+          HOME="$SANDBOX" ./install.sh
+          cmp zshrc "$SANDBOX/.zshrc"
+          HOME="$SANDBOX" zsh -fc 'source ~/.zshrc.local && [ "$SOME_TOOL" = 1 ]'

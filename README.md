@@ -11,7 +11,7 @@ cd ~/Desktop/dev/kai-config
 source ~/.zshrc
 ```
 
-`install.sh` is idempotent. It **symlinks** the files you hand-edit (`CLAUDE.md` and each `output-styles/*.md`, via relative links with no hardcoded home path) and **copies** the files apps write to (`zshrc`, `settings.json` — see [Claude settings](#claude-settings) for why). It also seeds `~/.claude/local.md` from `claude/local.md.example` and enables the pre-commit leak gate. Re-run it any time; an existing real file is backed up to `*.bak.<timestamp>` before being replaced, and an existing `settings.json` is left untouched.
+`install.sh` is idempotent. It **symlinks** the files you hand-edit (`CLAUDE.md` and each `output-styles/*.md`, via relative links with no hardcoded home path) and **copies** the files apps write to (`zshrc`, `settings.json` — see [Claude settings](#claude-settings) for why). It also seeds `~/.claude/local.md` from `claude/local.md.example` and enables the pre-commit leak gate. Re-run it any time: lines that tool installers appended to `~/.zshrc` are migrated to the untracked `~/.zshrc.local` (which the managed `zshrc` sources), an existing real file is backed up to `*.bak.<timestamp>` before being replaced, and an existing `settings.json` is left untouched.
 
 Restart Claude Code to load the new `CLAUDE.md`.
 
@@ -29,7 +29,7 @@ Read-only report of whether this machine still matches the repo: the `CLAUDE.md`
 ./install.sh uninstall
 ```
 
-Detaches the machine from the repo: materialises the `CLAUDE.md` and output-style symlinks into standalone files with the same content, restores the newest `~/.zshrc.bak.*` (keeping the managed copy as `~/.zshrc.uninstalled.*`), and unsets the leak-gate `core.hooksPath` for the clone. Plain copies (`settings.json`, `local.md`) are left in place — they were never linked to the repo. If you opted in to reflect, its skill link and `SessionEnd` hook still point into the clone; uninstall reports them for you to remove by hand. This makes the whole setup safe to trial on a machine that already has dotfiles.
+Detaches the machine from the repo: materialises the `CLAUDE.md` and output-style symlinks into standalone files with the same content, restores the newest `~/.zshrc.bak.*` (keeping the managed copy as `~/.zshrc.uninstalled.*`), and unsets the leak-gate `core.hooksPath` for the clone. Plain copies (`settings.json`, `local.md`) and `~/.zshrc.local` are left in place — they were never linked to the repo. If you opted in to reflect, its skill link and `SessionEnd` hook still point into the clone; uninstall reports them for you to remove by hand. This makes the whole setup safe to trial on a machine that already has dotfiles.
 
 ## Machine-local config
 
@@ -76,4 +76,4 @@ Some of my `~/.claude/` and shell setup is installed by separate tools and is **
 
 - **[Argent](https://github.com/software-mansion/argent)** — `npx @swmansion/argent init` installs the `argent-*` skills, the `~/.claude/rules/argent.md` always-on rule, and the `argent-environment-inspector` agent (iOS/Android agent tooling). Deliberately not tracked here — re-run `init` per machine, and to update the rule.
 - **RTK (Rust Token Killer)** — installed per-machine; provides `~/.claude/hooks/rtk-rewrite.sh` and its `PreToolUse` hook (see [Machine-local config](#machine-local-config)).
-- **bun / opencode** — their installers re-add their own `~/.zshrc` lines.
+- **bun / opencode** — their installers re-add their own `~/.zshrc` lines; the next `install.sh` run migrates those into `~/.zshrc.local`, where they persist across re-installs.
