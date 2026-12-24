@@ -17,8 +17,10 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Relative path from a link's directory to its target, so the stored link carries no
-# hardcoded home path. Falls back to an absolute target if python3 is unavailable.
-relpath() { python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$1" "$2" 2>/dev/null || echo "$1"; }
+# hardcoded home path. Resolves both sides first: "../" is followed physically, so a
+# path through a symlinked directory (macOS /var, /tmp) would otherwise dangle.
+# Falls back to an absolute target if python3 is unavailable.
+relpath() { python3 -c 'import os,sys; print(os.path.relpath(*map(os.path.realpath, sys.argv[1:3])))' "$1" "$2" 2>/dev/null || echo "$1"; }
 
 symlink() {  # $1 = repo-relative source, $2 = destination
   local src="$REPO/$1" dest="$2" rel
