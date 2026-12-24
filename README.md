@@ -15,6 +15,22 @@ source ~/.zshrc
 
 Restart Claude Code to load the new `CLAUDE.md`.
 
+## Checking for drift
+
+```bash
+./install.sh check
+```
+
+Read-only report of whether this machine still matches the repo: the `CLAUDE.md` and output-style symlinks, `~/.zshrc` (distinguishing installer-appended lines from real divergence), the baseline keys in `~/.claude/settings.json`, the leak-gate `core.hooksPath`, and `~/.claude/local.md`. Exits non-zero on drift, so it can run in cron or CI. Drift in `settings.json` is often expected (Claude Code writes runtime state there) — fold deliberate preference changes back into the repo, ignore the rest.
+
+## Uninstalling
+
+```bash
+./install.sh uninstall
+```
+
+Detaches the machine from the repo: materialises the `CLAUDE.md` and output-style symlinks into standalone files with the same content, restores the newest `~/.zshrc.bak.*` (keeping the managed copy as `~/.zshrc.uninstalled.*`), and unsets the leak-gate `core.hooksPath` for the clone. Plain copies (`settings.json`, `local.md`) and `~/.zshrc.local` are left in place — they were never linked to the repo. If you opted in to reflect, its skill link and `SessionEnd` hook still point into the clone; uninstall reports them for you to remove by hand. This makes the whole setup safe to trial on a machine that already has dotfiles.
+
 ## Machine-local config
 
 `claude/CLAUDE.md` ends with `@~/.claude/local.md`, an import for machine-specific bits (tool paths, per-machine CLIs). That file is **deliberately not tracked here** — keep it out of this repo so the shared core stays portable and safe to publish. `install.sh` seeds it from the tracked template (`claude/local.md.example`) when absent; adjust it per machine afterwards.
