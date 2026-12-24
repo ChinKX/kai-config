@@ -55,6 +55,22 @@ jobs:
           echo "--- second run ---"
           HOME="$SANDBOX" ./install.sh | tee run2.log
 
+      - name: check and uninstall round trip
+        run: |
+          SANDBOX="$(mktemp -d)"
+          export HOME="$SANDBOX"
+          echo "# original" > "$HOME/.zshrc"
+          if ./install.sh check; then echo "check passed before install"; exit 1; fi
+          ./install.sh
+          ./install.sh check
+          ./install.sh uninstall
+          [ "$(cat "$HOME/.zshrc")" = "# original" ] || { echo "original .zshrc not restored"; exit 1; }
+          for f in CLAUDE.md output-styles/eli5.md; do
+            if [ -L "$HOME/.claude/$f" ]; then echo "$f is still a symlink"; exit 1; fi
+            cmp "claude/$f" "$HOME/.claude/$f"
+          done
+          ./install.sh uninstall
+
       - name: Second run must be a no-op
         run: |
           grep -q '^ok ' run2.log   || { echo "expected 'ok' lines for symlinks"; exit 1; }

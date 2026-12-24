@@ -21,7 +21,7 @@ Restart Claude Code to load the new `CLAUDE.md`.
 ./install.sh check
 ```
 
-Read-only report of whether this machine still matches the repo: the `CLAUDE.md` symlink, `~/.zshrc` (distinguishing installer-appended lines from real divergence), the baseline keys in `~/.claude/settings.json`, the leak-gate `core.hooksPath`, and `~/.claude/local.md`. Exits non-zero on drift, so it can run in cron or CI. Drift in `settings.json` is often expected (Claude Code writes runtime state there) — fold deliberate preference changes back into the repo, ignore the rest.
+Read-only report of whether this machine still matches the repo: the `CLAUDE.md` and output-style symlinks, `~/.zshrc` (distinguishing installer-appended lines from real divergence), the baseline keys in `~/.claude/settings.json`, the leak-gate `core.hooksPath`, and `~/.claude/local.md`. Exits non-zero on drift, so it can run in cron or CI. Drift in `settings.json` is often expected (Claude Code writes runtime state there) — fold deliberate preference changes back into the repo, ignore the rest.
 
 ## Uninstalling
 
@@ -29,7 +29,7 @@ Read-only report of whether this machine still matches the repo: the `CLAUDE.md`
 ./install.sh uninstall
 ```
 
-Detaches the machine from the repo: materialises the `CLAUDE.md` symlink into a standalone file with the same content, restores the newest `~/.zshrc.bak.*` (keeping the managed copy as `~/.zshrc.uninstalled.*`), and unsets the leak-gate `core.hooksPath` for the clone. Plain copies (`settings.json`, `local.md`, `settings.local.json`, `~/.zshrc.local`) are left in place — they were never linked to the repo. This makes the whole setup safe to trial on a machine that already has dotfiles.
+Detaches the machine from the repo: materialises the `CLAUDE.md` and output-style symlinks into standalone files with the same content, restores the newest `~/.zshrc.bak.*` (keeping the managed copy as `~/.zshrc.uninstalled.*`), and unsets the leak-gate `core.hooksPath` for the clone. Plain copies (`settings.json`, `local.md`) are left in place — they were never linked to the repo. If you opted in to reflect, its skill link and `SessionEnd` hook still point into the clone; uninstall reports them for you to remove by hand. This makes the whole setup safe to trial on a machine that already has dotfiles.
 
 ## Machine-local config
 

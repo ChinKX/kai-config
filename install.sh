@@ -40,14 +40,18 @@ copy_baseline() {  # $1 = repo-relative source, $2 = destination; copy only if m
 check() {  # read-only: report repo vs machine drift, exit 1 if any
   local rc=0
 
-  # CLAUDE.md symlink
-  local dest="$HOME/.claude/CLAUDE.md" expected
-  expected="$(relpath "$REPO/claude/CLAUDE.md" "$HOME/.claude")"
-  if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$expected" ]; then
-    echo "ok       ~/.claude/CLAUDE.md -> $expected"
-  else
-    echo "DRIFT    ~/.claude/CLAUDE.md is not the expected repo symlink"; rc=1
-  fi
+  # Symlinks: CLAUDE.md and each tracked output style
+  local src rel dest expected
+  for src in "$REPO"/claude/CLAUDE.md "$REPO"/claude/output-styles/*.md; do
+    rel="${src#"$REPO"/claude/}"
+    dest="$HOME/.claude/$rel"
+    expected="$(relpath "$src" "$(dirname "$dest")")"
+    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$expected" ]; then
+      echo "ok       ~/.claude/$rel -> $expected"
+    else
+      echo "DRIFT    ~/.claude/$rel is not the expected repo symlink"; rc=1
+    fi
+  done
 
   # zshrc: separate "extra lines appended" from real divergence
   if [ ! -e "$HOME/.zshrc" ]; then
@@ -109,17 +113,22 @@ PY
 [ "${1:-}" = "check" ] && check
 
 uninstall() {  # detach this machine from the repo, restoring what install.sh replaced
-  # CLAUDE.md: turn the repo symlink back into a standalone file with the same content.
-  local target="$HOME/.claude/CLAUDE.md" real
-  if [ -L "$target" ]; then
-    real="$(readlink -f "$target" 2>/dev/null || true)"
-    case "$real" in
-      "$REPO"/*) rm "$target"; cp "$real" "$target"; echo "restore  ~/.claude/CLAUDE.md materialised (was repo symlink)";;
-      *) echo "skip     ~/.claude/CLAUDE.md is a symlink, but not into this repo";;
-    esac
-  else
-    echo "skip     ~/.claude/CLAUDE.md is not a symlink"
-  fi
+  # CLAUDE.md and output styles: turn each repo symlink back into a standalone file
+  # with the same content. Compare physical paths, since readlink -f resolves them.
+  local repo_real target name real
+  repo_real="$(cd "$REPO" && pwd -P)"
+  for target in "$HOME"/.claude/CLAUDE.md "$HOME"/.claude/output-styles/*.md; do
+    name="~${target#"$HOME"}"
+    if [ -L "$target" ]; then
+      real="$(readlink -f "$target" 2>/dev/null || true)"
+      case "$real" in
+        "$repo_real"/*) rm "$target"; cp "$real" "$target"; echo "restore  $name materialised (was repo symlink)";;
+        *) echo "skip     $name is a symlink, but not into this repo";;
+      esac
+    elif [ -e "$target" ]; then
+      echo "skip     $name is not a symlink"
+    fi
+  done
 
   # zshrc: put back the newest pre-install backup; keep the managed copy aside.
   local bak
@@ -138,9 +147,15 @@ uninstall() {  # detach this machine from the repo, restoring what install.sh re
     echo "skip     core.hooksPath was not set"
   fi
 
+  # reflect is opt-in and has its own installer; point at what it linked, don't undo it.
+  if [ -L "$HOME/.claude/skills/reflect-review" ] || grep -qs 'reflect-hook\.sh' "$HOME/.claude/settings.json"; then
+    echo "todo     reflect still points into this repo; before deleting the clone, remove"
+    echo "         ~/.claude/skills/reflect-review and the reflect-hook.sh SessionEnd hook in ~/.claude/settings.json"
+  fi
+
   echo ""
-  echo "Left in place (plain files, never repo-linked): ~/.claude/settings.json,"
-  echo "~/.claude/local.md, ~/.claude/settings.local.json, ~/.zshrc.local, *.bak.* backups."
+  echo "Left in place (plain files, not repo symlinks):"
+  echo "  ~/.claude/settings.json, ~/.claude/local.md, *.bak.* backups"
   exit 0
 }
 [ "${1:-}" = "uninstall" ] && uninstall
