@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mirrors .githooks/pre-commit, but over the whole tree rather than the
+      # staged set — the hook is opt-in per machine and --no-verify bypasses it.
+      # Keep the pattern in sync with the hook.
+      - name: Leak gate
+        run: |
+          pattern='BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|npm_[A-Za-z0-9]{36}|/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/'
+          hits=0
+          while IFS= read -r f; do
+            case "$f" in .githooks/*) continue ;; esac   # never scan the gate itself
+            [ -f "$f" ] || continue
+            if matches=$(grep -nIEi "$pattern" "$f"); then
+              echo "::error file=$f::leak-gate: secret or hardcoded home path"
+              printf '%s\n' "$matches" | sed "s|^|  $f:|"
+              hits=1
+            fi
+          done < <(git ls-files)
+          exit "$hits"
+
+      - name: shellcheck
+        run: shellcheck --severity=warning install.sh .githooks/pre-commit
+
+      # shellcheck has no zsh support, so this is the only syntax gate for zshrc.
+      - name: zsh syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          zsh -n zshrc
+
+      - name: settings.json is valid JSON
+        run: python3 -c 'import json; json.load(open("claude/settings.json"))'
+
+  # Runs on macOS: the platform this repo targets, and the runner already has
+  # zsh, python3 and git.
+  install:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install into a sandbox HOME, twice
+        run: |
+          SANDBOX="$(mktemp -d)"
+          HOME="$SANDBOX" ./install.sh
+          echo "--- second run ---"
+          HOME="$SANDBOX" ./install.sh | tee run2.log
+
+      - name: Second run must be a no-op
+        run: |
+          grep -q '^ok ' run2.log   || { echo "expected 'ok' lines for symlinks"; exit 1; }
+          grep -q '^skip ' run2.log || { echo "expected 'skip' for settings.json"; exit 1; }
+          if grep -Eq '^(replace|backup)' run2.log; then
+            echo "install.sh is not idempotent:"
+            grep -E '^(replace|backup)' run2.log
+            exit 1
+          fi
