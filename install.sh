@@ -35,6 +35,11 @@ copy_baseline() {  # $1 = repo-relative source, $2 = destination; copy only if m
 
 # 1) Symlinked — hand-edited, kept in lockstep with the repo.
 symlink claude/CLAUDE.md "$HOME/.claude/CLAUDE.md"
+#    Custom output styles, each symlinked like CLAUDE.md. Machine-local styles you
+#    don't track can live alongside these in ~/.claude/output-styles/.
+for style in "$REPO"/claude/output-styles/*.md; do
+  symlink "claude/output-styles/$(basename "$style")" "$HOME/.claude/output-styles/$(basename "$style")"
+done
 
 # 2) Copied — app/installer write-targets, kept out of the repo.
 #    zshrc: install your config, backing up any existing one first. Lines that
@@ -64,7 +69,16 @@ copy_baseline claude/settings.json "$HOME/.claude/settings.json"
 # 4) Enable the pre-commit leak gate for this clone.
 git -C "$REPO" config core.hooksPath .githooks && echo "config   core.hooksPath=.githooks"
 
-# 5) Warn about optional tools zshrc guards for, so shells stay clean but you know what's missing.
+# 5) reflect tool: opt-in adoption, gated — see claude/reflect/install.sh for details.
+#    Installing it enables a SessionEnd hook that reads session transcripts, so it
+#    is never enabled by a plain `install.sh` run — the operator must ask for it.
+if [ -n "${REFLECT_INSTALL:-}" ]; then
+  bash "$REPO/claude/reflect/install.sh"
+else
+  echo "skip     reflect (opt-in) — enable with: REFLECT_INSTALL=1 bash claude/reflect/install.sh"
+fi
+
+# 6) Warn about optional tools zshrc guards for, so shells stay clean but you know what's missing.
 missing=()
 command -v cargo  >/dev/null 2>&1 || missing+=("cargo (rustup):  https://rustup.rs")
 command -v fzf    >/dev/null 2>&1 || missing+=("fzf:              brew install fzf")
@@ -78,4 +92,4 @@ fi
 
 echo ""
 echo "Done. Restart Claude Code to load CLAUDE.md, then run: source ~/.zshrc"
-echo "Per-machine / internal settings go in ~/.claude/settings.local.json (untracked)."
+echo "Per-machine / internal settings go directly in ~/.claude/settings.json (a local copy, never tracked)."

@@ -1,6 +1,6 @@
 # kai-config
 
-Personal config snapshot for my macOS dev setup. Tracks `~/.zshrc`, my Claude Code global instructions (`~/.claude/CLAUDE.md`), a public-safe `settings.json` baseline, and a machine-local config template — for backup and cross-machine sync.
+Personal config snapshot for my macOS dev setup. Tracks `~/.zshrc`, my Claude Code global instructions (`~/.claude/CLAUDE.md`), custom output styles, a public-safe `settings.json` baseline, and a machine-local config template — for backup and cross-machine sync.
 
 ## Setup
 
@@ -11,7 +11,7 @@ cd ~/Desktop/dev/kai-config
 source ~/.zshrc
 ```
 
-`install.sh` is idempotent. It **symlinks** the files you hand-edit (`CLAUDE.md`, via a relative link with no hardcoded home path) and **copies** the files apps write to (`zshrc`, `settings.json` — see [Claude settings](#claude-settings) for why). It also seeds `~/.claude/local.md` from `claude/local.md.example` and enables the pre-commit leak gate. Re-run it any time: lines that tool installers appended to `~/.zshrc` are migrated to the untracked `~/.zshrc.local` (which the managed `zshrc` sources), an existing real file is backed up to `*.bak.<timestamp>` before being replaced, and an existing `settings.json` is left untouched.
+`install.sh` is idempotent. It **symlinks** the files you hand-edit (`CLAUDE.md` and each `output-styles/*.md`, via relative links with no hardcoded home path) and **copies** the files apps write to (`zshrc`, `settings.json` — see [Claude settings](#claude-settings) for why). It also seeds `~/.claude/local.md` from `claude/local.md.example` and enables the pre-commit leak gate. Re-run it any time: lines that tool installers appended to `~/.zshrc` are migrated to the untracked `~/.zshrc.local` (which the managed `zshrc` sources), an existing real file is backed up to `*.bak.<timestamp>` before being replaced, and an existing `settings.json` is left untouched.
 
 Restart Claude Code to load the new `CLAUDE.md`.
 
@@ -21,17 +21,25 @@ Restart Claude Code to load the new `CLAUDE.md`.
 
 RTK (Rust Token Killer) and its `PreToolUse` hook (`~/.claude/hooks/rtk-rewrite.sh`) are installed per-machine by the RTK tool — not tracked here — and the command auto-rewrite (`git status` → `rtk git status`) only works after RTK is set up.
 
+## Output styles
+
+`claude/output-styles/*.md` are custom Claude Code [output styles](https://code.claude.com/docs/en/output-styles) — switchable modes that reshape *how* Claude responds (tone, format), layered on top of `CLAUDE.md`. Only one is active at a time; activate one with `/config` → Output style (it takes effect after `/clear` or the next session). `install.sh` symlinks each into `~/.claude/output-styles/`, so they stay in lockstep like `CLAUDE.md`, and machine-local styles you don't track can sit alongside them.
+
+- **ELI5** — short, plain-language answers for low-energy sessions.
+
 ## Claude settings
 
 `claude/settings.json` is a **baseline** of the portable, public-safe slice of my Claude Code config: the public plugin marketplaces, `enabledPlugins`, `permissions.defaultMode`, and personal preference scalars (theme, effort level, etc.). Anything machine-specific, internal, or working-state is deliberately excluded.
 
 Unlike `CLAUDE.md`, this file is **copied onto a machine, not symlinked.** Claude Code treats `~/.claude/settings.json` as a live, app-managed file — it writes runtime state there (notification toggles, `tui`, approved permissions). Symlinking it into the repo would let those writes dirty, and potentially leak into, this public repo. So the live file is a plain local copy; the tracked file is only the starting baseline.
 
-Those excluded bits live in `~/.claude/settings.local.json` — an untracked (gitignored) override that Claude Code merges *over* `settings.json`. It holds the RTK hook, the status-line command, private plugin marketplaces, the permission-skip flags, and the whole `permissions.allow` list.
+Those excluded bits go **directly into the live `~/.claude/settings.json`** on each machine. That's safe precisely because the live file is a local copy, never tracked — machine-specific and internal config (the RTK hook, the status-line command, private plugin marketplaces, the whole `permissions.allow` list) can sit next to the baseline keys without ever reaching this repo.
 
-The allow-list is kept local on purpose: it's working-state that accretes as you approve commands, and `permissions.allow` rules *union* across files — so a tracked rule could never be removed by a local override.
+> **Warning:** do NOT put user-level overrides in `~/.claude/settings.local.json`. Claude Code never loads that file — `settings.local.json` exists only at the *project* level (`./.claude/settings.local.json`). Anything placed in a user-level one is silently dead. (An earlier revision of this README recommended exactly that; everything in it — status line, RTK hook, allow-list — was inactive until merged back into `~/.claude/settings.json`.)
 
-The same posture applies to `permissions.defaultMode`: the tracked baseline ships the conservative `"default"` (prompt for approval), so a freshly bootstrapped machine never starts in auto-approve before its local allow-list exists. Opting a machine into `"auto"` is a per-machine decision — set it in `settings.local.json`.
+The allow-list is kept out of the baseline on purpose: it's working-state that accretes as you approve commands, and `permissions.allow` rules *union* across files — so a tracked rule could never be removed locally.
+
+`permissions.defaultMode` ships as `"auto"` in the baseline: a freshly bootstrapped machine starts in auto mode (and, with the acceptance flags above, without the opt-in dialog). Auto mode is classifier-gated rather than blanket auto-approve, but if a machine should prompt for everything, flip it to `"default"` in the live `~/.claude/settings.json`.
 
 A `.githooks/pre-commit` leak gate blocks commits whose staged files contain secrets, tokens, or hardcoded home paths, as a backstop. Enable it per machine with `git config core.hooksPath .githooks` (`install.sh` does this, and copies `settings.json` into place if it is not already present).
 
