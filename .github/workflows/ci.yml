@@ -65,6 +65,15 @@ jobs:
             exit 1
           fi
 
+      - name: Lines added by other tools survive a rerun
+        run: |
+          SANDBOX="$(mktemp -d)"
+          HOME="$SANDBOX" ./install.sh >/dev/null
+          printf '\n# some tool\nif true; then\n  export SOME_TOOL=1\nfi\n' >> "$SANDBOX/.zshrc"
+          HOME="$SANDBOX" ./install.sh
+          cmp zshrc "$SANDBOX/.zshrc"
+          HOME="$SANDBOX" zsh -fc 'source ~/.zshrc.local && [ "$SOME_TOOL" = 1 ]'
+
   # Runs on macOS for the same reason as install; the runner already has node,
   # jq and git, and the tests need no packages. The live-CLI smoke test stays
   # skipped: it is opt-in (REFLECT_SMOKE=1) because it costs a model call.
