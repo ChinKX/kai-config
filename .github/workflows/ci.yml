@@ -64,3 +64,14 @@ jobs:
             grep -E '^(replace|backup)' run2.log
             exit 1
           fi
+
+  # Runs on macOS for the same reason as install; the runner already has node,
+  # jq and git, and the tests need no packages. The live-CLI smoke test stays
+  # skipped: it is opt-in (REFLECT_SMOKE=1) because it costs a model call.
+  reflect:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test reflect
+        run: node --test 'claude/reflect/test/*.test.mjs'
