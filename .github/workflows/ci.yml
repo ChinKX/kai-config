@@ -47,6 +47,8 @@ jobs:
   # ruleset on main expects. The macOS leg covers the platform this repo targets
   # (bash 3.2, BSD tools) but must stay out of the ruleset: GitHub cancels macOS
   # jobs after about 15 minutes in the queue when it has no free runner.
+  # continue-on-error keeps that from failing the run, which would email a false
+  # alarm. A real macOS failure doesn't fail the run either, so look at the check.
   install:
     name: ${{ matrix.name }}
     strategy:
@@ -56,6 +58,7 @@ jobs:
           - { name: install, os: ubuntu-latest }
           - { name: mac (optional), os: macos-latest }
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
 
