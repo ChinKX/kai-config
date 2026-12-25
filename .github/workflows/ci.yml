@@ -18,7 +18,7 @@ jobs:
         run: |
           pattern='BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|npm_[A-Za-z0-9]{36}|/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/'
           hits=0
-          while IFS= read -r f; do
+          while IFS= read -r -d '' f; do
             case "$f" in .githooks/*) continue ;; esac   # never scan the gate itself
             [ -f "$f" ] || continue
             if matches=$(grep -nIEi "$pattern" "$f"); then
@@ -26,7 +26,9 @@ jobs:
               printf '%s\n' "$matches" | sed "s|^|  $f:|"
               hits=1
             fi
-          done < <(git ls-files)
+          # -z gives us exact file names. Without it, git rewrites names like "é.txt"
+          # and the check skips the file.
+          done < <(git ls-files -z)
           exit "$hits"
 
       - name: shellcheck

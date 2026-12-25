@@ -8,7 +8,7 @@ set -euo pipefail
 pattern='BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|npm_[A-Za-z0-9]{36}|/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/'
 hits=0
 
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [ -z "$f" ] && continue
   case "$f" in .githooks/*) continue ;; esac   # never scan the gate itself
   # Scan the staged blob, not the working-tree file: the commit is built from the
@@ -18,9 +18,11 @@ while IFS= read -r f; do
     printf '%s\n' "$matches" | sed 's/^/     /'
     hits=1
   fi
-# ACMR: include rename destinations — a git mv plus an edit stages as status R,
-# which plain ACM would silently skip.
-done < <(git diff --cached --name-only --diff-filter=ACMR)
+# Check every file that is new, edited, renamed, or was a shortcut (symlink) and is
+# now a real file. The letters after --diff-filter choose these kinds of change.
+# -z gives us exact file names. Without it, git rewrites names like "é.txt" and the
+# check can't find the file.
+done < <(git diff --cached --name-only -z --diff-filter=ACMRT)
 
 if [ "$hits" -ne 0 ]; then
   echo ""
