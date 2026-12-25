@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:   # adds a "Run workflow" button, which tests on a Mac
 
 jobs:
   lint:
@@ -43,19 +44,13 @@ jobs:
       - name: settings.json is valid JSON
         run: python3 -c 'import json; json.load(open("claude/settings.json"))'
 
-  # The Linux leg is the required check, and keeps the name `install` that the
-  # ruleset on main expects. The macOS leg covers the platform this repo targets
-  # (bash 3.2, BSD tools) but must stay out of the ruleset: GitHub cancels macOS
-  # jobs after about 15 minutes in the queue when it has no free runner.
+  # This normally runs on Linux. It uses a Mac only when you start it by hand
+  # (Actions > ci > Run workflow). GitHub often has no free Mac, and then the
+  # whole run fails and you get a failure email, even though nothing is broken.
+  # Keep the name "install": main won't accept a merge without that check.
   install:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: install, os: ubuntu-latest }
-          - { name: mac (optional), os: macos-latest }
-    runs-on: ${{ matrix.os }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'install (mac)' || 'install' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'macos-latest' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
