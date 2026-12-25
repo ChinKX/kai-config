@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:   # started by hand: runs install on macOS
 
 jobs:
   lint:
@@ -43,22 +44,15 @@ jobs:
       - name: settings.json is valid JSON
         run: python3 -c 'import json; json.load(open("claude/settings.json"))'
 
-  # The Linux leg is the required check, and keeps the name `install` that the
-  # ruleset on main expects. The macOS leg covers the platform this repo targets
-  # (bash 3.2, BSD tools) but must stay out of the ruleset: GitHub cancels macOS
-  # jobs after about 15 minutes in the queue when it has no free runner.
-  # continue-on-error keeps that from failing the run, which would email a false
-  # alarm. A real macOS failure doesn't fail the run either, so look at the check.
+  # Pull requests and pushes use Linux, under the name `install` that the ruleset
+  # on main requires. Only a run started by hand uses macOS, the platform this
+  # repo targets (bash 3.2, BSD tools): GitHub cancels macOS jobs after about 15
+  # minutes in the queue when it has no free runner, which fails the whole run
+  # and emails a false alarm, even with continue-on-error. The macOS run has its
+  # own name so that it can't replace the required check on the same commit.
   install:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: install, os: ubuntu-latest }
-          - { name: mac (optional), os: macos-latest }
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'install (mac)' || 'install' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'macos-latest' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
