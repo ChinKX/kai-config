@@ -43,12 +43,25 @@ jobs:
       - name: settings.json is valid JSON
         run: python3 -c 'import json; json.load(open("claude/settings.json"))'
 
-  # Runs on macOS: the platform this repo targets, and the runner already has
-  # zsh, python3 and git.
+  # The Linux leg is the required check, and keeps the name `install` that the
+  # ruleset on main expects. The macOS leg covers the platform this repo targets
+  # (bash 3.2, BSD tools) but must stay out of the ruleset: GitHub cancels macOS
+  # jobs after about 15 minutes in the queue when it has no free runner.
   install:
-    runs-on: macos-latest
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: install, os: ubuntu-latest }
+          - { name: mac (optional), os: macos-latest }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
 
       - name: Install into a sandbox HOME, twice
         run: |
@@ -92,11 +105,16 @@ jobs:
           cmp zshrc "$SANDBOX/.zshrc"
           HOME="$SANDBOX" zsh -fc 'source ~/.zshrc.local && [ "$SOME_TOOL" = 1 ]'
 
-  # Runs on macOS for the same reason as install; the runner already has node,
-  # jq and git, and the tests need no packages. The live-CLI smoke test stays
-  # skipped: it is opt-in (REFLECT_SMOKE=1) because it costs a model call.
+      # Here rather than in a second macOS job, so each run needs only one Mac.
+      - name: Test reflect on macOS
+        if: runner.os == 'macOS'
+        run: node --test 'claude/reflect/test/*.test.mjs'
+
+  # The runner already has node, jq and git, and the tests need no packages. The
+  # live-CLI smoke test stays skipped: it is opt-in (REFLECT_SMOKE=1) because it
+  # costs a model call.
   reflect:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
